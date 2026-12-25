@@ -80,6 +80,7 @@ jobs:
       - name: Use the app
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          pip install --quiet pillow
           python android/smoke_test.py recorder.apk signals.apk screenshots
       - uses: actions/upload-artifact@v7
         if: always()

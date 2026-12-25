@@ -2,8 +2,10 @@
 
 RECORDER_APK is the first recorder, version 0.1.31. The app is installed over it, as on the owner's phone.
 
-It uses the real Coinbase API, and prints counts only, never prices. The emulator needs root (no Play Store image).
+It uses the real Coinbase API. This repository is public and Coinbase's data is not ours to publish, so it prints counts
+only, and paints over every figure and chart in its screenshots. It needs Pillow for that. The emulator needs root (no Play Store image).
 """
+import io
 import re
 import sqlite3
 import subprocess
@@ -13,6 +15,8 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from PIL import Image, ImageDraw
+
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from cryptonian.cli import main as cryptonian  # noqa: E402
@@ -20,6 +24,7 @@ from cryptonian.selfcheck import fingerprint  # noqa: E402
 
 APP = "ie.cybercorvus.cryptoniansignal"
 SLOT = 600
+DATA = re.compile(r"\d|candles|lumânări|Trending|Ranging|Stressed|În trend|Laterală|Tensionată")  # texts and charts made of market data
 
 
 def adb(*args, check=True, binary=False):
@@ -54,19 +59,25 @@ def root():
     wait("root access", is_root)
 
 
-def screen():
-    """Every visible text with the middle of its box."""
+def nodes():
+    """Every visible text with its box."""
     shell("uiautomator dump /sdcard/ui.xml", check=False)
     try:
-        nodes = ET.fromstring(shell("cat /sdcard/ui.xml", check=False)).iter("node")
+        found = ET.fromstring(shell("cat /sdcard/ui.xml", check=False)).iter("node")
     except ET.ParseError:
-        return {}
-    found = {}
-    for n in nodes:
+        return []
+    out = []
+    for n in found:
         a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds")))
-        for t in (n.get("text"), n.get("content-desc")):
-            if t and c > a and d > b:
-                found.setdefault(t, ((a + c) // 2, (b + d) // 2))
+        out += [(t, (a, b, c, d)) for t in (n.get("text"), n.get("content-desc")) if t and c > a and d > b]
+    return out
+
+
+def screen():
+    """Every visible text with the middle of its box."""
+    found = {}
+    for t, (a, b, c, d) in nodes():
+        found.setdefault(t, ((a + c) // 2, (b + d) // 2))
     return found
 
 
@@ -93,7 +104,18 @@ def tap(text, scrolling=False):
 
 
 def shot(name):
-    (SHOTS / (name + ".png")).write_bytes(adb("exec-out", "screencap", "-p", binary=True))
+    """A screenshot without market data. Made-up prices may stay."""
+    raw = adb("exec-out", "screencap", "-p", binary=True)
+    boxes = nodes()
+    image = Image.open(io.BytesIO(raw)).convert("RGB")
+    if not any(mark in t for t, _ in boxes for mark in ("Random numbers", "Numere aleatorii")):
+        draw = ImageDraw.Draw(image)
+        for t, box in boxes:
+            if DATA.search(t):
+                draw.rectangle(box, fill="#8899aa")
+        if not boxes:  # nothing is known about what it shows
+            draw.rectangle((0, 0, *image.size), fill="#8899aa")
+    image.save(SHOTS / (name + ".png"))
 
 
 def passes():
@@ -187,7 +209,7 @@ def run(recorder, apk):
     time.sleep(1)
     shot("03-market")
     tap("BTC")
-    wait("a coin opens", shows("Contract size"))
+    wait("a coin opens", shows("Open interest"))
     shot("04-coin")
     shell("input keyevent BACK")
     wait("the back button returns to the market", shows("Other coins"))
