@@ -92,7 +92,7 @@ def size_position(spec: ContractSpec, direction: int, entry: float, stop: float,
         return Sizing(0, ["NOT_ENOUGH_MARGIN"])
 
     stressed = liquidation_price(spec, direction, n, entry, equity, margin.stressed(limits.margin_stress),
-                                 other_maintenance=min(other * limits.margin_stress, held))
+                                 other_maintenance=other * limits.margin_stress)
     if stressed is not None and abs(stressed - entry) < limits.liquidation_distance * abs(entry - stop):
         return Sizing(0, ["LIQUIDATION_TOO_CLOSE"])
 

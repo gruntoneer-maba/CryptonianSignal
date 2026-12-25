@@ -21,8 +21,7 @@ class MarginModel:
         return self.long_rate if direction > 0 else self.short_rate
 
     def stressed(self, factor: float) -> "MarginModel":
-        return replace(self, long_rate=min(1.0, self.long_rate * factor),
-                       short_rate=min(1.0, self.short_rate * factor))
+        return replace(self, long_rate=self.long_rate * factor, short_rate=self.short_rate * factor)
 
 
 class Leg(NamedTuple):

@@ -7,12 +7,14 @@ from __future__ import annotations
 
 import copy
 import json
+import statistics
 from pathlib import Path
 from dataclasses import replace
 from typing import Any, Dict, Optional, Tuple, Union
 
 from .backtest import Market
-from .contracts import CONTRACTS, SPOT_PROXY, ContractSpec
+from .bars import Bar
+from .contracts import CONTRACTS, SPOT_PROXY, SPOT_UNITS, ContractSpec
 from .costs import CostModel
 from .funding import ConstantFunding, RecordedFunding, estimate_from_closes
 from .margin import MarginModel
@@ -33,6 +35,10 @@ DEFAULTS: Dict[str, Any] = {
         "liquidation_fee_rate": 0.001,
         "margin_long": 0.30, "margin_short": 0.35,
     },
+    # Smaller coins: placeholders only. Run the calibrate command to use recorded spreads and margins.
+    **{u: {"fee_rate": 0.0005, "fee_per_contract": 0.12, "promo_fee_rate": None, "half_spread_bps": 10.0,
+           "slippage_bps": 5.0, "stop_slippage_bps": 30.0, "liquidation_fee_rate": 0.001,
+           "margin_long": 0.60, "margin_short": 1.00} for u in CONTRACTS if u not in ("BTC", "ETH")},
     "close_out_ratio": 0.66,                              # the stricter of two levels Coinbase mentions
     "assumed_funding_per_hour": 0.0000125,                # about 11% a year, paid by longs only
 }
@@ -88,13 +94,27 @@ def proxy_terms(spec: ContractSpec, costs: CostModel, reference_price: float) ->
                     half_spread_bps=costs.half_spread_bps + rounding))
 
 
+def calibrate(store: Store, minimum_samples: int = 1_000) -> Dict[str, Dict[str, float]]:
+    """Recorded median spread and latest overnight margin, for coins with enough samples."""
+    out = {}
+    for u, spec in CONTRACTS.items():
+        spreads = store.recorded(spec.product_id, "spread_bps")
+        last = store.latest_snapshot(spec.product_id)
+        if last and len(spreads) >= minimum_samples and last["overnight_long"] and last["overnight_short"]:
+            out[u] = {"half_spread_bps": statistics.median(spreads) / 2,
+                      "margin_long": last["overnight_long"], "margin_short": last["overnight_short"]}
+    return out
+
+
 def build_market(store: Store, underlying: str, data: str, cfg: Dict[str, Any], start: int = 0,
                  end: int = 1 << 60) -> Market:
     """`data` is NATIVE (the contract itself) or PROXY (Coinbase spot). They are never joined."""
     spec = CONTRACTS[underlying]
     assumed = ConstantFunding(cfg["assumed_funding_per_hour"])
     costs = costs_for(underlying, cfg)
-    spot = store.candles(SPOT_PROXY[underlying], start, end)
+    k = SPOT_UNITS.get(underlying, 1.0)
+    spot = [Bar(b.start, b.open * k, b.high * k, b.low * k, b.close * k, b.volume) if k != 1 else b
+            for b in store.candles(SPOT_PROXY[underlying], start, end)]
     if data == "NATIVE":
         bars = store.candles(spec.product_id, start, end)
         estimated = RecordedFunding(estimate_from_closes(bars, spot), assumed, label="ESTIMATED")
@@ -102,7 +122,7 @@ def build_market(store: Store, underlying: str, data: str, cfg: Dict[str, Any], 
         label, reference = "NATIVE " + spec.product_id, spot
     elif data == "PROXY":
         # The future is closed for an hour a week, so its proxy must not trade then either.
-        bars = [b for b in spot if not in_weekly_closure(b.start) and b.start not in MISPRINTS[SPOT_PROXY[underlying]]]
+        bars = [b for b in spot if not in_weekly_closure(b.start) and b.start not in MISPRINTS.get(SPOT_PROXY[underlying], ())]
         funding, reference = assumed, None
         last = store.last_candle(spec.product_id)
         if last is None:

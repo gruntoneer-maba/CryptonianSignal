@@ -5,15 +5,17 @@ from cryptonian.coinbase import CoinbasePublic
 from cryptonian.recorder import Recorder, status
 from cryptonian.store import Store
 from tests.fakes import FakeCoinbase, product
+from tests.specs import BTC, ETH
 
 BIP, ETP = "BIP-20DEC30-CDE", "ETP-20DEC30-CDE"
+PAIR = (BTC, ETH)
 
 
 def setup(tmp_path, **kw):
     fake = FakeCoinbase(**kw)
     store = Store(tmp_path / "t.sqlite")
     src = CoinbasePublic(transport=fake, clock=lambda: fake.now, sleep=lambda s: None)
-    return fake, store, Recorder(src, store, clock=lambda: fake.now, backfill_hours=48)
+    return fake, store, Recorder(src, store, clock=lambda: fake.now, specs=PAIR, backfill_hours=48)
 
 
 def test_candles_survive_a_restart_and_are_not_duplicated(tmp_path):
@@ -62,7 +64,7 @@ def test_recorder_fills_candles_missed_while_it_was_off(tmp_path):
     fake, store, rec = setup(tmp_path)
     rec.tick()
     fake.now += 10 * HOUR
-    Recorder(rec.source, store, clock=lambda: fake.now, backfill_hours=48).tick()  # restarted process
+    Recorder(rec.source, store, clock=lambda: fake.now, specs=PAIR, backfill_hours=48).tick()  # restarted process
     starts = [b.start for b in store.candles(BIP)]
     assert starts == list(range(starts[0], starts[-1] + 1, HOUR))
     assert starts[-1] == (fake.now // HOUR - 1) * HOUR
@@ -90,10 +92,10 @@ def test_outage_is_logged_and_recording_resumes(tmp_path):
 
 def test_status_reports_ok_stale_and_never_started(tmp_path):
     fake, store, rec = setup(tmp_path)
-    assert status(store, fake.now)[0] is False
+    assert status(store, fake.now, PAIR)[0] is False
     rec.tick()
-    assert status(store, fake.now + 120)[0] is True
-    ok, text = status(store, fake.now + 600)
+    assert status(store, fake.now + 120, PAIR)[0] is True
+    ok, text = status(store, fake.now + 600, PAIR)
     assert ok is False and "STALE" in text
 
 

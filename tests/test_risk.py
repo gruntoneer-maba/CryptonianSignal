@@ -57,6 +57,13 @@ def test_btc_and_eth_in_the_same_direction_share_one_risk_budget():
     assert r.contracts == 0 and "SAME_DIRECTION_RISK_USED" in r.blocks
 
 
+def test_every_coin_shares_the_one_direction_budget():
+    held = [OpenRisk("ZEC", -1, risk=9.0, notional=800.0, maintenance=700.0),
+            OpenRisk("SOL", -1, risk=9.0, notional=300.0, maintenance=170.0)]
+    r = size(direction=-1, stop=1_700.0, open_risks=held)
+    assert r.contracts == 0 and "SAME_DIRECTION_RISK_USED" in r.blocks
+
+
 def test_opposite_direction_does_not_use_the_budget():
     held = [OpenRisk("BTC", -1, risk=18.0, notional=500.0, maintenance=150.0)]
     assert size(open_risks=held).contracts == 2

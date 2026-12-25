@@ -3,15 +3,18 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import statistics
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
 from typing import List, Optional
 
 from .backtest import run
 from .bars import DAY, HOUR
-from .coinbase import CoinbasePublic
-from .config import build_market, costs_for, load, margin_for
+from .coinbase import CoinbasePublic, DataError
+from .config import build_market, calibrate, costs_for, load, margin_for
 from .contracts import CONTRACTS, SPOT_PROXY
 from .health import check_series
 from .proxy import compare
@@ -23,7 +26,7 @@ from .indicators import atr
 from .strategy import Context, Decision, stand_aside
 
 NATIVE_START = 1_752_710_400   # 2025-07-17, just before the contracts' first candle
-PROXY_START = {"BTC": 1_451_606_400, "ETH": 1_463_529_600}  # 2016-01-01 and 2016-05-18
+PROXY_START = 1_451_606_400    # 2016-01-01; coins listed later simply start later
 
 
 class CoinFlip:
@@ -47,13 +50,22 @@ class CoinFlip:
 
 def cmd_fetch(a) -> int:
     store, source, now = Store(a.db), CoinbasePublic(), int(time.time())
-    jobs = [(CONTRACTS[u].product_id, NATIVE_START) for u in CONTRACTS] + [(SPOT_PROXY[u], PROXY_START[u]) for u in CONTRACTS]
-    for product, first in jobs:
-        last = store.last_candle(product)
-        start = first // HOUR * HOUR if last is None else last - 48 * HOUR
-        added = store.save_candles(product, source.candles(product, start, now), now)
-        print("%s: %d new candles, %d stored" % (product, added, len(store.candles(product))), flush=True)
-    return 0
+    jobs = []
+    for u in a.coins or CONTRACTS:
+        for product, first in ((CONTRACTS[u].product_id, NATIVE_START), (SPOT_PROXY[u], PROXY_START)):
+            last = store.last_candle(product)
+            jobs.append((product, first // HOUR * HOUR if last is None else last - 48 * HOUR))
+    failed = 0
+    with ThreadPoolExecutor(4) as pool:  # download side by side, save one at a time
+        waiting = {pool.submit(source.candles, product, start, now): product for product, start in jobs}
+        for done in as_completed(waiting):
+            product = waiting[done]
+            try:
+                print("%s: %d new candles" % (product, store.save_candles(product, done.result(), now)), flush=True)
+            except DataError as e:
+                failed += 1
+                print("%s: FAILED, %s" % (product, e), flush=True)
+    return 1 if failed else 0
 
 
 def cmd_record(a) -> int:
@@ -74,9 +86,12 @@ def cmd_status(a) -> int:
 def cmd_health(a) -> int:
     store = Store(a.db)
     for u, spec in CONTRACTS.items():
-        spot = store.candles(SPOT_PROXY[u])
-        for product, bars, closures, ref in ((spec.product_id, store.candles(spec.product_id), True, spot),
-                                             (SPOT_PROXY[u], spot, False, None)):
+        try:
+            m = build_market(store, u, "NATIVE", load(a.config))
+        except ValueError:
+            continue
+        for product, bars, closures, ref in ((spec.product_id, m.bars, True, m.reference),
+                                             (SPOT_PROXY[u], m.reference, False, None)):
             issues = check_series(bars, HOUR, closures, ref)
             print("\n%s: %d candles" % (product, len(bars)))
             for code in sorted({i.code for i in issues}):
@@ -91,13 +106,56 @@ def cmd_health(a) -> int:
 def cmd_proxy(a) -> int:
     store = Store(a.db)
     for u, spec in CONTRACTS.items():
-        native, spot = store.candles(spec.product_id), store.candles(SPOT_PROXY[u])
+        try:
+            m = build_market(store, u, "NATIVE", load(a.config))
+        except ValueError:
+            continue
+        native, spot = m.bars, m.reference
+        if not spot:
+            continue
         for step in (HOUR, 4 * HOUR, DAY):
             now = int(time.time())
             r = compare(resample(native, step, now), resample(spot, step, now), step)
             print("\n%s against its proxy %s, %d-hour candles" % (spec.product_id, SPOT_PROXY[u], step // HOUR))
             for k, v in r.items():
                 print("  %-28s %.4f" % (k, v))
+    return 0
+
+
+def cmd_universe(a) -> int:
+    from .universe import LIMITS, measure, verdict
+    store, cfg = Store(a.db), load(a.config)
+    print("Checks: " + ", ".join("%s %s" % kv for kv in LIMITS.items()))
+    print("%-5s %9s %8s %7s %9s %9s %6s %9s %9s  %s" % (
+        "coin", "value $", "fees $", "spread", "depth $k", "vol $M/d", "cost", "min 4h", "min 1h", "verdict"))
+    show = lambda v, f: f % v if v is not None else "-"
+    for u in CONTRACTS:
+        s = measure(store, u, cfg)
+        if s is None:
+            print("%-5s no data" % u)
+            continue
+        failed, shorts = verdict(s)
+        print("%-5s %9.2f %8.2f %7s %9s %9s %6s %9s %9s  %s" % (
+            u, s.contract_value, s.round_trip_fee, show(s.spread_bps, "%.1f"),
+            show(s.depth_usd and s.depth_usd / 1e3, "%.0f"), show(s.daily_volume_usd and s.daily_volume_usd / 1e6, "%.1f"),
+            show(s.cost_share_of_risk and 100 * s.cost_share_of_risk, "%.0f%%"),
+            show(s.minimum_equity_4h and s.minimum_equity_4h / a.eurusd, "%.0f"),
+            show(s.minimum_equity_1h and s.minimum_equity_1h / a.eurusd, "%.0f"),
+            "FAIL " + " ".join(failed) if failed else "pass" + ("" if shorts else ", longs only")))
+    print("fees: both sides, at the assumed fee. cost: all costs of a round trip as a share of a 4h stop's loss.")
+    print("min 4h, min 1h: smallest account in EUR that may hold one contract at 0.25% risk and 0.33x leverage.")
+    return 0
+
+
+def cmd_calibrate(a) -> int:
+    found, path = calibrate(Store(a.db)), Path(a.config)
+    mine = json.loads(path.read_text()) if path.exists() else {}
+    for u, values in found.items():
+        mine.setdefault(u, {}).update(values)
+        print("%s: %s" % (u, values))
+    if found:
+        path.write_text(json.dumps(mine, indent=2) + "\n")
+    print("%d coins had enough recorded data" % len(found))
     return 0
 
 
@@ -162,10 +220,16 @@ def main(argv: Optional[List[str]] = None) -> int:
                            ("status", cmd_status, "is the recorder alive? exits with 1 if not"),
                            ("health", cmd_health, "report gaps and bad data"),
                            ("proxy", cmd_proxy, "measure how far spot differs from the futures"),
+                           ("universe", cmd_universe, "which coins are liquid enough, and what one contract costs"),
+                           ("calibrate", cmd_calibrate, "write recorded spreads and margins to the local settings"),
                            ("size", cmd_size, "work out a position size, or why there is none"),
                            ("smoke", cmd_smoke, "run random trades to check the engine's accounts")):
         s = sub.add_parser(name, help=text)
         s.set_defaults(fn=fn)
+        if name == "fetch":
+            s.add_argument("coins", nargs="*", metavar="COIN", help="for example BTC ETH; default all")
+        if name == "universe":
+            s.add_argument("--eurusd", type=float, required=True)
         if name == "health":
             s.add_argument("--show", type=int, default=3)
         if name in ("size", "smoke"):

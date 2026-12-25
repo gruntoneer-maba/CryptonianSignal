@@ -60,7 +60,10 @@ def test_account_maintenance_uses_the_rate_for_each_side():
     assert sum(leg.maintenance() for leg in legs) == pytest.approx(100 + 30)
 
 
-def test_stressed_model_raises_rates_but_never_above_full_notional():
-    s = model(0.4).stressed(1.5)
-    assert s.long_rate == pytest.approx(0.6)
-    assert model(0.8).stressed(1.5).long_rate == 1.0
+def test_stressed_model_can_ask_for_more_than_the_full_notional():
+    # Coinbase already asks for more than 100% on some short positions in smaller coins.
+    s = model(0.8).stressed(1.5)
+    assert s.short_rate == pytest.approx(1.2)
+    liq = liquidation_price(ETH, -1, 10, 1_000.0, equity=3_000, model=MarginModel(1.4, 1.4, 0.66))
+    # 1.4x = 0.66 * (3,000 + 1,000 - x)  ->  x = 2,640 / 2.06
+    assert liq == pytest.approx(1_281.55, abs=0.01)

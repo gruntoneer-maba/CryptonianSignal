@@ -56,6 +56,9 @@ class Store:
     def last_candle(self, product: str) -> Optional[int]:
         return self.db.execute("SELECT max(start) FROM candles WHERE product=?", (product,)).fetchone()[0]
 
+    def first_candle(self, product: str) -> Optional[int]:
+        return self.db.execute("SELECT min(start) FROM candles WHERE product=?", (product,)).fetchone()[0]
+
     def save_snapshot(self, s: Snapshot) -> None:
         with self.db:
             self.db.execute("INSERT OR REPLACE INTO snapshots VALUES(%s)" % ",".join("?" * len(s)), s)
@@ -77,6 +80,12 @@ class Store:
     def latest_snapshot(self, product: str) -> Optional[Dict[str, Any]]:
         r = self.db.execute("SELECT * FROM snapshots WHERE product_id=? ORDER BY ts DESC LIMIT 1", (product,)).fetchone()
         return dict(r) if r else None
+
+    def recorded(self, product: str, column: str) -> List[float]:
+        if column not in Snapshot._fields:
+            raise ValueError(column)
+        return [r[0] for r in self.db.execute(
+            "SELECT %s FROM snapshots WHERE product_id=? AND %s IS NOT NULL ORDER BY ts" % (column, column), (product,))]
 
     def log(self, ts: int, product: str, code: str, detail: str) -> None:
         with self.db:
