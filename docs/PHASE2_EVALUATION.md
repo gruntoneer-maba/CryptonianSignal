@@ -51,4 +51,26 @@ range. That can reject a good strategy.
 - **Coins with very low prices paid too much in the stand-in data.** Prices were rounded to 0.0001 dollars, which is 10% of the
   price of a coin at 0.001. No real result was affected, because none exists.
 
-RESULTS
+
+## Trial runs on made-up prices
+
+Eight-coin markets over the full calendar, all four strategies on 4h candles. **None of this says anything about real profits.**
+
+| Made-up market | Strategy tests | Passed |
+|---|---|---|
+| Four without any edge | 16 | 0 |
+| Four with a small planted trend | 16 | 0 |
+| Four with a stronger planted trend | 16 | 0 |
+
+The first row is what the rules are for. The other two show their price. A small real edge would almost certainly be
+rejected, because six years are too short to tell it from luck.
+
+The third row is a problem with **line 7**. In 10 of those 16 tests, line 7 was the only failure on BTC and ETH, even at a Sharpe
+ratio of 2.3 over six years. The published formula estimates luck from the spread between all attempts. If one idea works
+and another does not, that spread is large for a good reason, and the formula mistakes it for luck.
+
+The program also supports a second estimate, which assumes that no attempt has an edge and uses only the length of
+the test. It asks for a Sharpe ratio of about 1.5 over six years with 24 attempts. If all 24 were worthless and unrelated, one would get
+there by luck about once in 300 full tests. With it, 6 of the 16 tests in the third row pass lines 1 to 12, and none in the first two rows do.
+
+**The published formula stays in force unless the owner chooses otherwise, before any real price is used.**

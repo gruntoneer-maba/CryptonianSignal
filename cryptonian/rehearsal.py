@@ -21,7 +21,7 @@ from .funding import ConstantFunding
 from .strategies import variants
 
 START = 1_514_764_800                     # 2018-01-01, only so that the dates look sensible
-FIRST_PRICE = {"BTC": 50_000.0, "ETH": 2_000.0}  # round numbers, not quotes
+FIRST_PRICE = {"BTC": 50_000.0, "ETH": 2_000.0}  # round numbers, not quotes; other coins start at 50,000
 DAILY_MOVE = {"BTC": 0.035}               # typical daily move, guessed
 ENOUGH = (100, 40)                        # approved rule 6: trades in total, and in each direction
 STEPS = 30                                # price steps inside each hour; few steps would let stops fill too kindly
@@ -31,18 +31,18 @@ def made_up_prices(coins: Sequence[str], days: int, seed: int, start: int = STAR
     """Hourly candles from a random walk. Coins move together, and calm and wild spells alternate.
 
     `trend` plants an edge on purpose, to prove that a real one would be found: each day the price drifts
-    by that share of a typical daily move, in a direction that flips every 20 days or so.
+    by that share of a typical daily move, in a direction that flips after 10 to 30 days.
     """
     rnd = random.Random(seed)
     out: Dict[str, List[Bar]] = {c: [] for c in coins}
-    price = {c: FIRST_PRICE.get(c, 500.0 / CONTRACTS[c].size) for c in coins}  # one contract is worth about 500 dollars
+    price = {c: FIRST_PRICE.get(c, 50_000.0) for c in coins}
     step = {c: DAILY_MOVE.get(c, 0.05) / math.sqrt(24 * STEPS) for c in coins}
-    mood, tide = 0.0, 1
+    mood, tide, turn = 0.0, 1, 0
     for h in range(days * 24):
         mood = 0.995 * mood + rnd.gauss(0, 0.05)
         wild = math.exp(mood - 0.25)
-        if trend and rnd.random() < 1 / (20 * 24):
-            tide = -tide
+        if trend and h == turn:
+            tide, turn = -tide, h + rnd.randint(10 * 24, 30 * 24)
         pull = trend * tide / math.sqrt(24 * STEPS)
         path = {c: [price[c]] for c in coins}
         for _ in range(STEPS):

@@ -21,6 +21,10 @@ LIMITS = {
     "good_years": 0.60, "best_year": 0.50, "good_coins": 0.60, "best_coin": 1 / 3,
     "outages": 50, "outage_hours": 4, "spike_rate": 0.001, "spike_hours": 24}
 
+# How line 7 estimates what luck alone could reach. "published" uses the spread between the attempts, as in the
+# paper. "no edge" assumes that every attempt is worthless and only the length of the test creates a spread.
+LUCK = "published"
+
 
 class Check(NamedTuple):
     rule: int
@@ -69,7 +73,7 @@ def daily_sharpe(values: Sequence[float]) -> float:
     return statistics.fmean(values) / sd if sd > 0 else 0.0
 
 
-def deflated(values: Sequence[float], trial_sharpes: Sequence[float], trials: int) -> float:
+def deflated(values: Sequence[float], trial_sharpes: Sequence[float], trials: int, luck: Optional[str] = None) -> float:
     """Probability that the Sharpe ratio is real, after allowing for every attempt."""
     sd = statistics.pstdev(values) if len(values) > 1 else 0.0
     if sd <= 0:
@@ -77,7 +81,10 @@ def deflated(values: Sequence[float], trial_sharpes: Sequence[float], trials: in
     mean = statistics.fmean(values)
     skew = statistics.fmean([((v - mean) / sd) ** 3 for v in values])
     kurtosis = statistics.fmean([((v - mean) / sd) ** 4 for v in values])
-    spread = statistics.variance(trial_sharpes) if len(trial_sharpes) > 1 else 0.0
+    if (luck or LUCK) == "no edge":
+        spread = 1 / (len(values) - 1)
+    else:
+        spread = statistics.variance(trial_sharpes) if len(trial_sharpes) > 1 else 0.0
     return deflated_sharpe(mean / sd, len(values), skew, kurtosis, trials, spread)
 
 

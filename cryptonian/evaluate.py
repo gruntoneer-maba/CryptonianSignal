@@ -133,7 +133,7 @@ class MadeUp:
         out = {}
         for coin, bars in _made_up(self).items():
             spec, costs = proxy_terms(CONTRACTS[coin], costs_for(coin, DEFAULTS), bars[0].close)
-            spec = replace(spec, size=spec.size / 100)  # a random price can climb until one contract is too big to trade
+            spec = replace(spec, size=5.0 / bars[0].open)  # small, as a random price can climb until one contract is too big
             out[coin] = Market(spec, _between(bars, first, last), costs, ConstantFunding(DEFAULTS["assumed_funding_per_hour"]),
                                margin_for(coin, DEFAULTS), "MADE UP", closures=False)
         return out

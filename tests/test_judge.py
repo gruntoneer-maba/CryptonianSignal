@@ -90,6 +90,17 @@ def test_line_7_more_attempts_raise_the_bar(good):
     assert not result(judge.lines_1_to_12(replace(good, runs=weak, trial_sharpes=spread)), 7).passed
 
 
+def test_line_7_two_ways_to_measure_luck():
+    # Attempts that differ a lot, for example because one idea works and another does not.
+    values = judge.returns([year(n, [1.65, -1.0] * 20) for n in range(6)])
+    mixed = [0.03 * (i % 5) for i in range(24)]
+    published, no_edge = (judge.deflated(values, mixed, 24, luck=k) for k in ("published", "no edge"))
+    assert published < 0.95 < no_edge
+    # The second way does not depend on how different the attempts are, only on how many there were.
+    assert no_edge == judge.deflated(values, [0.0] * 24, 24, luck="no edge") > judge.deflated(values, mixed, 5_000, luck="no edge")
+    assert judge.LUCK == "published"
+
+
 @pytest.mark.parametrize("name", ["cash", "spot BTC", "simple trend"])
 def test_line_8_must_beat_every_benchmark(good, name):
     better = dict(good.benchmarks, **{name: 50.0})

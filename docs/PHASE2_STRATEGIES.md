@@ -93,8 +93,8 @@ whether a setting trades often enough to be judged.
 - Averaged over all settings, trades lost about their costs, as they should. No run was liquidated.
 - On 4h candles, fees and funding cost about 0.05 of the amount risked on each trade. The approved rules demand
   at least 0.10 after costs, so a 4h strategy needs about 0.15 before them.
-- **Daily candles are mostly a wasted attempt.** On two coins they trade too rarely to pass, yet each one still raises
-  the bar for the others. Real markets trend more than random prices, so the counts can differ.
+- **Daily candles were dropped for this reason.** On two coins they trade too rarely to pass, yet each setting
+  would still have raised the bar for the others.
 
 ## Limits of this test
 

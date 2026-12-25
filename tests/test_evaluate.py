@@ -59,6 +59,12 @@ def test_shorts_are_left_out_for_coins_that_do_not_allow_them():
     assert {t.direction for t in longs.trades} == {1}
 
 
+def test_made_up_coins_stay_tradable_when_their_price_collapses():
+    # Over ten years a random walk can lose 99.99%. Prices near the smallest tick would break the stops.
+    for coin, m in MadeUp(3, ("BTC", "ETH", "XRP"), Calendar(), trend=0.3).markets("PROXY").items():
+        assert min(b.low for b in m.bars) > 10_000 * m.spec.tick, coin
+
+
 def test_doubled_costs_hurt():
     a, b = (run_window(SOURCE, "PROXY", ("BTC",), Trend(H4, 50, 2.0), 210 * DAY, 510 * DAY, cost_multiplier=k) for k in (1.0, 2.0))
     assert sum(t.fees for t in b.trades) > 1.5 * sum(t.fees for t in a.trades)
@@ -107,6 +113,7 @@ def test_a_strong_planted_trend_passes_every_stage_up_to_the_holdout(tmp_path):
     failed = [c for stage in ("BTC and ETH", "all coins", "confirmation") for c in (a[stage] or {"checks": []})["checks"] if not c["passed"]]
     assert failed == [] and a["verdict"] == "CANDIDATE"
     assert [c["rule"] for c in a["all coins"]["checks"]] == list(range(1, 15))
+    assert "INVALID_STOP" not in a["all coins"]["figures"]["blocked"]
     assert "| 15 |" in render(report) and "No strategy passed" not in render(report)
     assert open_holdout(easy, json.loads(json.dumps(report)), "A-trend", tmp_path / "h.json")["rule"] == 16
 
