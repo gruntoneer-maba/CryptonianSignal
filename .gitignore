@@ -20,3 +20,9 @@ local.properties
 *.apk
 *.jks
 node_modules/
+# written by "npm run sync"
+android/capacitor-cordova-android-plugins/
+android/capacitor.settings.gradle
+android/app/capacitor.build.gradle
+android/app/src/main/assets/
+android/app/src/main/res/xml/config.xml

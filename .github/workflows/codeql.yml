@@ -19,6 +19,8 @@ jobs:
             build-mode: none
           - language: actions
             build-mode: none
+          - language: javascript-typescript
+            build-mode: none
           - language: java-kotlin
             build-mode: manual  # without a real build CodeQL can't resolve the Android classes and misses things
     steps:
@@ -32,6 +34,16 @@ jobs:
         if: matrix.language == 'java-kotlin'
         with:
           python-version: "3.13"
+      - uses: actions/setup-node@v7
+        if: matrix.language == 'java-kotlin'
+        with:
+          node-version: "24"
+      - name: Build the screens  # Gradle needs the parts that Capacitor writes
+        if: matrix.language == 'java-kotlin'
+        working-directory: app
+        run: |
+          npm ci
+          npm run sync
       - uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}

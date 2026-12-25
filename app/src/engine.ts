@@ -20,6 +20,7 @@ export interface Device {
 interface Native {
   call(o: { view: string; args: string }): Promise<{ json: string }>;
   device(): Promise<Device>;
+  setLanguage(o: { language: string }): Promise<void>;
   setRecording(o: { on: boolean }): Promise<void>;
   askNotifications(): Promise<void>;
   askBackground(): Promise<void>;
@@ -27,7 +28,6 @@ interface Native {
   setMail(o: { to: string; key?: string }): Promise<void>;
   testMail(): Promise<{ code: string }>;
   testAlert(): Promise<void>;
-  look(): Promise<void>;
   saveRecording(): Promise<{ saved: boolean }>;
   saveFile(o: { name: string; data: string }): Promise<{ saved: boolean }>;
   openFile(): Promise<{ data?: string }>;

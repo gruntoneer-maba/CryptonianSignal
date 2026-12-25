@@ -4,5 +4,6 @@ pluginManagement {
 dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
-rootProject.name = "cryptonian-recorder"
+rootProject.name = "cryptonian-signal"
 include ":app"
+apply from: "capacitor.settings.gradle"

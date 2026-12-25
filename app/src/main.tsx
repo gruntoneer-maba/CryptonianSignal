@@ -1,10 +1,11 @@
 import "@fontsource-variable/atkinson-hyperlegible-next/index.css";
 import "./style.css";
+import { Capacitor, SystemBars, SystemBarsStyle } from "@capacitor/core";
 import { render } from "preact";
 import { useCallback, useEffect, useErrorBoundary, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import { ask, native } from "./engine";
-import { problem, setLanguage, t, type Key } from "./i18n";
+import { language, problem, setLanguage, t, type Key } from "./i18n";
 import { Mine, type Me } from "./me";
 import { Calculator } from "./screens/Calculator";
 import { About, Help, More, Welcome } from "./screens/Info";
@@ -57,6 +58,7 @@ function useMeFromPhone() {
   const load = useCallback(() => {
     Promise.all([native.device(), ask("settings")]).then(([device, s]) => {
       setLanguage(s.values.language, device.language);
+      void native.setLanguage({ language: language() }); // for the notifications
       setMe({ device, ...s } as Me);
       setError(null);
     }, (e) => setError(problem(e)));
@@ -70,7 +72,11 @@ function useMeFromPhone() {
 function useTheme(choice: string) {
   useEffect(() => {
     const dark = matchMedia("(prefers-color-scheme: dark)");
-    const apply = () => { document.documentElement.dataset.theme = choice === "dark" || (choice === "auto" && dark.matches) ? "dark" : "light"; };
+    const apply = () => { 
+      const theme = choice === "dark" || (choice === "auto" && dark.matches) ? "dark" : "light";
+      document.documentElement.dataset.theme = theme;
+      if (Capacitor.isNativePlatform()) void SystemBars.setStyle({ style: theme === "dark" ? SystemBarsStyle.Dark : SystemBarsStyle.Light }); // the clock stays readable
+    };
     apply();
     dark.addEventListener("change", apply);
     return () => dark.removeEventListener("change", apply);

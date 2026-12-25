@@ -6,6 +6,7 @@
  "close 72213.9 is below the 20-candle range edge 72338.2, on 2.0 times the usual volume",
  "close 73487.7 left a 10-candle range that was narrow: only 0% of the last 120 were narrower",
  "close crossed the 50-candle average at 61282.7",
+ "close is beyond the trailing stop at 61282.7",
  "every trend that ends looks like a pullback first",
  "most breakouts fail, and the entry is at the worst price of the recent range",
  "price moved 1.6 average ranges against a falling trend and then closed below the previous candle",
