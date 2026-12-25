@@ -1,0 +1,139 @@
+import { useState } from "preact/hooks";
+import { ask } from "../engine";
+import { eur, moment, plain, price, typed } from "../format";
+import { code, t, type Key } from "../i18n";
+import { useMe } from "../me";
+import { attempt, back, Button, changed, Chip, Choice, Confirm, Fact, Facts, Field, go, Loaded, Notice, Select, Sheet, Side, useView } from "../ui";
+
+const MOODS = ["none", "calm", "fomo", "unsure", "revenge", "bored"];
+const moods = () => MOODS.map((m) => [m, t(("mood_" + m) as Key)] as [string, string]);
+const mood = (m: string) => (m === "none" ? null : m);
+
+export function Journal() {
+  const view = useView<any>("journal");
+  return (
+    <Loaded of={view}>{(d) => <>
+      {d.read_only ? <p class="quiet">{t("made_up_journal")}</p> : <div class="buttons"><Button kind="main" onClick={() => go("trade")}>{t("add_trade")}</Button></div>}
+      {!d.rows.length ? <Notice title={t("journal_empty")} text={t("journal_empty_text")} /> : (
+        <ul class="rows">{d.rows.map((e: any, i: number) => (
+          <li key={e.id ?? i}><a class="row" href={"#/entry/" + (e.id ?? i)}>
+            <span><b>{e.coin}</b> <Side d={e.direction} /><small>{t(e.kind === "skipped" ? "skipped" : e.money)}, {moment(e.created ?? e.opened)}{e.flags?.length ? ", " + e.flags.map((f: string) => code("flag_", f)).join(", ") : ""}</small></span>
+            <span>{e.kind === "skipped" ? "" : e.closed ? eur(e.result_eur, true) : t("risk_open_one")}</span>
+          </a></li>
+        ))}</ul>
+      )}
+    </>}</Loaded>
+  );
+}
+
+/** One journal entry, with what can still be done to it. */
+export function Entry({ id }: { id: string }) {
+  const view = useView<any>("journal");
+  const [open, setOpen] = useState<"" | "close" | "stop" | "delete">("");
+  const done = () => { setOpen(""); changed(); };
+  return (
+    <Loaded of={view}>{(d) => {
+      const e = d.rows.find((x: any, i: number) => String(x.id ?? i) === id);
+      if (!e) return <p>{t("journal_empty")}</p>;
+      const taken = e.kind === "taken", running = taken && !e.closed;
+      return <>
+        <div class="chips"><Side d={e.direction} /><Chip>{t(taken ? e.money : "skipped")}</Chip>{(e.flags ?? []).map((f: string) => <Chip key={f} kind="warn">{code("flag_", f)}</Chip>)}</div>
+        <Facts>
+          <Fact name={t("coin")}>{e.coin}</Fact>
+          {e.signal && <Fact name={t("signal")}>{code("name_", String(e.signal).split(":")[0]!)}</Fact>}
+          {taken && <>
+            {e.closed && <Fact name={t("result")} strong>{eur(e.result_eur, true)}</Fact>}
+            <Fact name={t("contracts")}>{plain(e.contracts, 0)}</Fact>
+            <Fact name={t("entry")}>{price(e.entry)}</Fact>
+            <Fact name={t("stop")}>{price(e.stop)}</Fact>
+            {e.closed && <><Fact name={t("exit")}>{price(e.exit)}</Fact><Fact name={t("fees_usd")}>{plain(e.fees)}</Fact><Fact name={t("funding_usd")}>{plain(e.funding)}</Fact></>}
+            <Fact name={t("opened_at", { time: "" }).trim()}>{moment(e.opened)}</Fact>
+            {e.closed && <Fact name={t("closed_at", { time: "" }).trim()}>{moment(e.closed)}</Fact>}
+          </>}
+          <Fact name={t("emotion")}>{code("mood_", e.emotion ?? "none")}</Fact>
+          {e.broke && <Fact name={t("broke")}>{e.broke}</Fact>}
+          {e.note && <Fact name={t("note")}>{e.note}</Fact>}
+        </Facts>
+        {!d.read_only && <div class="buttons">
+          {running && <><Button kind="main" onClick={() => setOpen("close")}>{t("close_trade")}</Button><Button onClick={() => setOpen("stop")}>{t("move_stop")}</Button></>}
+          <Button kind="danger" onClick={() => setOpen("delete")}>{t("delete")}</Button>
+        </div>}
+        {open === "close" && <CloseTrade e={e} onDone={done} onCancel={() => setOpen("")} />}
+        {open === "stop" && <MoveStop e={e} onDone={done} onCancel={() => setOpen("")} />}
+        {open === "delete" && <Confirm danger text={t("delete_question")} yes={t("delete")} onNo={() => setOpen("")}
+          onYes={async () => { if (await attempt(() => ask("journal_delete", { id: e.id }))) { back(); changed(); } }} />}
+      </>;
+    }}</Loaded>
+  );
+}
+
+type Done = { e: any; onDone: () => void; onCancel: () => void };
+function CloseTrade({ e, onDone, onCancel }: Done) {
+  const [exit, setExit] = useState(""), [fees, setFees] = useState(""), [funding, setFunding] = useState("0"), [feel, setFeel] = useState(e.emotion ?? "none"), [broke, setBroke] = useState(e.broke ?? "");
+  const save = async () => {
+    if (await attempt(() => ask("journal_close", { id: e.id, exit: typed(exit), fees: typed(fees), funding: typed(funding), emotion: mood(feel), broke: broke.trim() || null }), "saved")) onDone();
+  };
+  return (
+    <Sheet title={t("close_trade")} onClose={onCancel}>
+      <div class="form">
+        <Field label={t("exit")} inputMode="decimal" value={exit} onInput={setExit} />
+        <Field label={t("fees_usd")} inputMode="decimal" value={fees} onInput={setFees} />
+        <Field label={t("funding_usd")} note={t("funding_usd_help")} value={funding} onInput={setFunding} />
+        <Select label={t("emotion")} value={feel} onChange={setFeel} options={moods()} />
+        <Field label={t("broke")} value={broke} onInput={setBroke} maxLength={200} />
+        <div class="buttons"><Button kind="main" onClick={save}>{t("save")}</Button><Button onClick={onCancel}>{t("cancel")}</Button></div>
+      </div>
+    </Sheet>
+  );
+}
+
+function MoveStop({ e, onDone, onCancel }: Done) {
+  const [stop, setStop] = useState(""), value = typed(stop), wider = value !== null && (value - e.stop) * e.direction < 0;
+  const save = async () => { if (await attempt(() => ask("journal_stop", { id: e.id, stop: value }), "saved")) onDone(); };
+  return (
+    <Sheet title={t("move_stop")} onClose={onCancel}>
+      <div class="form">
+        <Field label={t("stop_price")} inputMode="decimal" value={stop} onInput={setStop} note={`${t("stop")}: ${price(e.stop)}`} />
+        {wider && <Notice kind="bad" title={t("widen_warning")} />}
+        <div class="buttons"><Button kind={wider ? "danger" : "main"} disabled={value === null} onClick={save}>{t(wider ? "widen_anyway" : "save")}</Button><Button onClick={onCancel}>{t("cancel")}</Button></div>
+      </div>
+    </Sheet>
+  );
+}
+
+/** A trade taken or a signal skipped. A signal fills in what it knows. */
+export function Trade({ from }: { from: URLSearchParams }) {
+  const { values, coins } = useMe();
+  const signal = from.get("signal");
+  const [kind, setKind] = useState<"taken" | "skipped">(from.get("kind") === "skipped" ? "skipped" : "taken"), [money, setMoney] = useState<"paper" | "real">("paper");
+  const [coin, setCoin] = useState(from.get("coin") ?? values.coins[0] ?? "BTC"), [side, setSide] = useState<"1" | "-1">(from.get("direction") === "-1" ? "-1" : "1");
+  const [n, setN] = useState(from.get("contracts") ?? ""), [entry, setEntry] = useState(from.get("entry") ?? ""), [stop, setStop] = useState(from.get("stop") ?? "");
+  const [feel, setFeel] = useState("none"), [note, setNote] = useState(""), [broke, setBroke] = useState("");
+  const save = async () => {
+    const base = { kind, signal, coin, direction: Number(side), emotion: mood(feel), note: note.trim() || null, broke: broke.trim() || null };
+    const entryOf = kind === "skipped" ? base : { ...base, money, contracts: typed(n), entry: typed(entry), stop: typed(stop) };
+    if (await attempt(() => ask("journal_add", { entry: entryOf }), "saved")) { location.replace("#/journal"); changed(); }
+  };
+  return (
+    <div class="form">
+      <Choice label={t("journal")} value={kind} onChange={setKind} options={[["taken", t("taken")], ["skipped", t("skipped")]]} />
+      {kind === "taken" && <Choice label={t("money")} value={money} onChange={setMoney} options={[["paper", t("paper")], ["real", t("real")]]} />}
+      <div class="pair">
+        <Select label={t("coin")} value={coin} onChange={setCoin} options={coins.map((c) => [c, c])} />
+        <Choice label={t("direction")} value={side} onChange={setSide} options={[["1", t("long")], ["-1", t("short")]]} />
+      </div>
+      {kind === "taken" && <>
+        <Field label={t("contracts")} inputMode="numeric" value={n} onInput={setN} />
+        <div class="pair">
+          <Field label={t("entry")} inputMode="decimal" value={entry} onInput={setEntry} />
+          <Field label={t("stop_price")} inputMode="decimal" value={stop} onInput={setStop} />
+        </div>
+      </>}
+      <Select label={t("emotion")} value={feel} onChange={setFeel} options={moods()} />
+      <Field label={t("note")} value={note} onInput={setNote} maxLength={500} />
+      {kind === "taken" && <Field label={t("broke")} value={broke} onInput={setBroke} maxLength={200} />}
+      {kind === "taken" && !signal && <Notice kind="warn" title={t("no_signal_warning")} />}
+      <div class="buttons"><Button kind="main" onClick={save}>{t("save")}</Button><Button onClick={back}>{t("cancel")}</Button></div>
+    </div>
+  );
+}

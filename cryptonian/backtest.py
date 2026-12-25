@@ -176,10 +176,10 @@ def run(pairs: Sequence[Tuple[Market, Strategy]], equity: float, limits: RiskLim
         outages: Sequence[Outage] = (), directions: Tuple[int, ...] = (1, -1),
         force_contracts: Optional[int] = None) -> Result:
     """`force_contracts` skips position sizing. It exists only to test the liquidation model."""
-    return _Engine(pairs, equity, limits, outages, directions, force_contracts).run()
+    return Engine(pairs, equity, limits, outages, directions, force_contracts).run()
 
 
-class _Engine:
+class Engine:
     def __init__(self, pairs, equity, limits, outages, directions, force_contracts):
         self.slots = [_Slot(m, s) for m, s in pairs]
         self.cash = float(equity)
@@ -194,18 +194,21 @@ class _Engine:
 
     def run(self) -> Result:
         for t in range(self.first, self.last + HOUR, HOUR):
-            down = [o for o in self.outages if o.start <= t < o.end]
-            stops_work = all(o.stops_work for o in down)
-            if not down:
-                for s in self.slots:
-                    if t % s.strategy.timeframe == 0:
-                        self._decide(s, t)
-            bars = [(s, s.by_start[t]) for s in self.slots if t in s.by_start]
-            self._at_open(t, bars, stops_work, can_trade=stops_work and not down)
-            self._inside(t, bars, stops_work)
-            self._at_close(t + HOUR, dict((id(s), b) for s, b in bars))
+            self._hour(t)
         self._finish()
         return self.out
+
+    def _hour(self, t: int) -> None:
+        down = [o for o in self.outages if o.start <= t < o.end]
+        stops_work = all(o.stops_work for o in down)
+        if not down:
+            for s in self.slots:
+                if t % s.strategy.timeframe == 0:
+                    self._decide(s, t)
+        bars = [(s, s.by_start[t]) for s in self.slots if t in s.by_start]
+        self._at_open(t, bars, stops_work, can_trade=stops_work and not down)
+        self._inside(t, bars, stops_work)
+        self._at_close(t + HOUR, dict((id(s), b) for s, b in bars))
 
     # 1. decisions -----------------------------------------------------------------------------
     def _decide(self, s: _Slot, now: int) -> None:

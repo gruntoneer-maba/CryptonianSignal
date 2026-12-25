@@ -1,0 +1,451 @@
+"""What the screens call. Every view is a plain function of a Scene, so real and made-up data look the same.
+
+`call` takes and returns JSON text. Sums of money are in euros where the key ends in _eur, otherwise in dollars.
+"""
+from __future__ import annotations
+
+import json
+import math
+import time
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+
+from . import desk as d
+from .backtest import Signal
+from .bars import DAY, HOUR, Bar, resample
+from .contracts import CONTRACTS
+from .desk import Desk, Refused
+from .health import blocking, check_series
+from .indicators import atr
+from .live import Live, entry_zone, history, plan, typical_hold
+from .metrics import daily_returns, drawdown, sharpe
+from .regime import MEMORY, latest
+from .risk import assumed_gap, loss_per_contract
+from .scene import PAPER_USD, REAL, STALE, Scene, made_up, real
+from .sessions import in_weekly_closure
+from .store import Store
+from .strategies import GRIDS
+from .universe import QUOTE_DAYS
+
+FRAME = 4 * HOUR
+IDEAS = ("A-trend", "B-breakout", "C-pullback", "D-crowded", "E-basis", "F-squeeze")
+
+
+NO_MARKET = ("settings", "change", "backup", "restore", "forget")  # these must answer at once
+
+
+def get_scene(recording: Store, desk: Desk, clock: Optional[float] = None, view: str = "") -> Scene:
+    clock = time.time() if clock is None else clock
+    if view in NO_MARKET:
+        return Scene(REAL, int(clock) // HOUR * HOUR, int(clock), None, {}, {}, {})
+    return made_up(int(clock // DAY)) if desk.get("set.demo", False) else real(recording, desk, clock)
+
+
+# Shared pieces -------------------------------------------------------------------------------------
+def _bars(s: Scene, coin: str, days: int = 60) -> List[Bar]:
+    return resample([b for b in s.candles.get(coin) or () if b.start >= s.now - days * DAY], FRAME, s.now)
+
+
+def regime(s: Scene, coin: str) -> str:
+    bars = _bars(s, coin)
+    if len(bars) < MEMORY or bars[-1].start + 2 * FRAME < s.now:
+        return "unknown"
+    return latest(bars)
+
+
+def entries(s: Scene, desk: Desk) -> List[Dict[str, Any]]:
+    return desk.entries() if s.journal is None else s.journal
+
+
+def account(s: Scene, desk: Desk, money: str) -> Optional[float]:
+    """Dollars in the owner's account: the paper account, or the real one as they entered it."""
+    if money == "paper":
+        return PAPER_USD
+    held = desk.settings(s.clock)["equity_eur"]
+    return held * s.eurusd if held and s.eurusd else None
+
+
+def guard(s: Scene, desk: Desk, money: str) -> Tuple[Optional[str], int]:
+    mine, now = entries(s, desk), account(s, desk, money)
+    if now is None or not s.eurusd:
+        return None, 0
+    done = sum(d.result_eur(e) for e in mine if e.get("closed") and e["money"] == money)
+    start = now / s.eurusd - (done if money == "real" else 0.0)
+    return d.loss_guard(mine, start, desk.limits(s.clock), s.clock, money, desk.get("reviewed." + money) if s.journal is None else None)
+
+
+def exposure(s: Scene, desk: Desk, money: str) -> Dict[str, Any]:
+    equity, held = account(s, desk, money), d.open_risks(entries(s, desk), _margins(s), money)
+    limits = desk.limits(s.clock)
+    risk, notional = sum(o.risk for o in held), sum(o.notional for o in held)
+    return {"money": money, "equity_eur": equity / s.eurusd if equity and s.eurusd else None, "open": len(held),
+            "risk_eur": risk / s.eurusd if s.eurusd else None, "risk_share": risk / equity if equity else None,
+            "risk_limit": limits.risk_per_trade, "leverage": notional / equity if equity else None, "leverage_limit": limits.max_leverage}
+
+
+def _margins(s: Scene) -> Dict[str, Any]:
+    return {c: s.market(c).margin for c in CONTRACTS}
+
+
+def next_closure(now: int) -> int:
+    t = now // HOUR * HOUR + HOUR
+    while not in_weekly_closure(t):
+        t += HOUR
+    return t
+
+
+def feed(s: Scene) -> Dict[str, Any]:
+    """Is the data good enough to act on?"""
+    newest = max((x["ts"] for x in s.snapshots.values()), default=None)
+    return {"last": newest, "stale": newest is None or s.clock - newest > STALE, "coins": len(s.snapshots)}
+
+
+# Signals ------------------------------------------------------------------------------------------
+def signal_key(strategy: str, g: Signal) -> str:
+    return "%s:%s:%d:%s" % (strategy, g.underlying, g.time, g.action)
+
+
+def _open_for(strategy: str) -> int:
+    return GRIDS[strategy]["timeframe"][0]
+
+
+def active_signals(s: Scene) -> List[Tuple[str, Live, Signal]]:
+    """Signals whose entry window is still open, newest first. Blocked ones are shown too, as blocked."""
+    out = [(name, e, g) for name, e in s.engines.items() for g in e.out.signals
+           if g.time <= s.now < g.time + _open_for(name)]
+    return sorted(out, key=lambda x: (-x[2].time, x[0], x[2].underlying))
+
+
+def describe(s: Scene, desk: Desk, strategy: str, engine: Live, g: Signal) -> Dict[str, Any]:
+    """Every field of the signal format. Nothing here is a probability or a confidence."""
+    slot = next(x for x in engine.slots if x.m.spec.underlying == g.underlying)
+    base = {"key": signal_key(strategy, g), "label": s.label, "strategy": strategy, "coin": g.underlying, "contract": slot.m.spec.product_id,
+            "action": g.action, "time": g.time, "price": g.reference_price, "expires": g.time + _open_for(strategy), "reason": g.reason,
+            "against": g.against, "paused": strategy in s.paused, "history": history(s.past.get(strategy, ())),
+            "paper": history(engine.out.trades)}
+    if g.action == "EXIT":
+        return base
+    direction = 1 if g.action == "LONG" else -1
+    low, high = entry_zone(g.reference_price, g.stop)
+    hours = typical_hold(s.past.get(strategy, ()))
+    base.update(direction=direction, stop=g.stop, target=g.target, zone=[low, high], blocked=g.blocked, accounts={})
+    limits, m = desk.limits(s.clock), slot.m
+    worst = high if direction > 0 else low      # sized for the worst price inside the entry zone, like the engine
+    for money in ("paper", "real"):
+        equity = account(s, desk, money)
+        if equity is None:
+            base["accounts"][money] = None
+            continue
+        halt = guard(s, desk, money)[0]
+        veto = "STRATEGY_PAUSED" if strategy in s.paused else g.blocked if g.blocked == "UNHEALTHY_DATA" else s.vetoes.get(g.underlying)
+        p = plan(m, direction, worst, g.stop, g.target, equity, d.open_risks(entries(s, desk), _margins(s), money), limits, s.now, hours, veto or halt)
+        base["accounts"][money] = _money(p, s.eurusd)
+    return base
+
+
+def _money(p: Any, eurusd: Optional[float]) -> Dict[str, Any]:
+    eur = (lambda x: x / eurusd) if eurusd else (lambda x: None)
+    return {"contracts": p.contracts, "blocked": p.blocked, "notional_eur": eur(p.notional), "leverage": p.leverage, "margin_eur": eur(p.margin),
+            "liquidation": p.liquidation, "stop_to_liquidation": p.stop_to_liquidation, "loss_eur": eur(p.loss), "fees_eur": eur(p.costs.fees),
+            "slippage_eur": eur(p.costs.slippage), "funding_eur": eur(p.costs.funding), "cost_eur": eur(p.costs.total), "hours": p.costs.hours,
+            "reward_to_risk": p.reward_to_risk}
+
+
+# Screens ------------------------------------------------------------------------------------------
+def today(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    settings = desk.settings(s.clock)
+    coins = [c for c in settings["coins"] if s.label == REAL or c in s.candles] or list(s.candles)
+    signals = [describe(s, desk, *x) for x in active_signals(s)]
+    if s.label == REAL:
+        signals = [x for x in signals if x["coin"] in coins and x["strategy"] not in settings["strategies_off"]]
+    days = recorded_days(recording)
+    why = None
+    if not s.engines:
+        why = "NO_STRATEGY_PASSED"
+    elif not any(x["action"] != "EXIT" and any(p and not p["blocked"] for p in x["accounts"].values()) for x in signals):
+        why = "NO_SETUP" if not signals else "ALL_BLOCKED"
+    limits = []
+    for money in ("paper", "real"):
+        reason, until = guard(s, desk, money)
+        if reason:
+            limits.append({"money": money, "reason": reason, "until": until})
+    return {"label": s.label, "now": s.clock, "stand_aside": why, "signals": signals, "days": days, "days_needed": QUOTE_DAYS, "feed": feed(s),
+            "regimes": [{"coin": c, "regime": regime(s, c)} for c in coins], "limits": limits,
+            "accounts": [exposure(s, desk, m) for m in ("paper", "real")], "paused": list(s.paused),
+            "positions": _paper_positions(s), "next_check": (s.clock // FRAME + 1) * FRAME, "next_closure": next_closure(s.clock),
+            "alerts": desk.recent_alerts(10) if s.label == REAL else []}
+
+
+def _paper_positions(s: Scene) -> List[Dict[str, Any]]:
+    return [{"strategy": name, "coin": m.spec.underlying, "direction": p.direction, "contracts": p.contracts, "entry": p.entry, "stop": p.stop,
+             "target": p.target, "opened": p.opened, "price": m.bars[-1].close,
+             "result_eur": m.spec.pnl(p.direction, p.contracts, p.entry, m.bars[-1].close) / s.eurusd if s.eurusd else None}
+            for name, e in s.engines.items() for m, _, p in e.positions()]
+
+
+def recorded_days(recording: Store) -> int:
+    return min(recording.quote_days(c.product_id) for c in CONTRACTS.values())
+
+
+def signal(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    for name, e in s.engines.items():
+        for g in e.out.signals:
+            if signal_key(name, g) == a["key"]:
+                out = describe(s, desk, name, e, g)
+                out["candles"] = [list(b[:5]) for b in _bars(s, g.underlying, 20)]
+                out["expired"] = s.clock >= out["expires"]
+                return out
+    kept = desk.signal(a["key"]) if s.label == REAL else None
+    if kept:  # no longer in the replay, for example because Coinbase corrected a candle: show it as it was sent
+        return dict(kept, candles=[list(b[:5]) for b in _bars(s, kept["coin"], 20)], expired=s.clock >= kept["expires"], withdrawn=True)
+    raise Refused("NO_SUCH_SIGNAL")
+
+
+def market(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    rows = []
+    for coin in s.snapshots:
+        x, bars = s.snapshots[coin], _bars(s, coin)
+        moved = [b for b in s.candles.get(coin) or () if b.start <= s.now - DAY]
+        rows.append({"coin": coin, "contract": x["product_id"], "price": x["last"], "ts": x["ts"], "stale": s.clock - x["ts"] > STALE,
+                     "change": x["last"] / moved[-1].close - 1 if moved and s.now - moved[-1].start < 2 * DAY else None,
+                     "funding": x["funding_rate"], "basis": x["last"] / x["index_price"] - 1 if x["index_price"] else None,
+                     "spread_bps": x["spread_bps"], "open_interest": _usd(coin, x["open_interest"], x["last"]),
+                     "volume": _usd(coin, x["volume_24h"], x["last"]), "volatility": atr(bars[-21:]) / bars[-1].close if len(bars) > 20 else None,
+                     "regime": regime(s, coin)})
+    return {"label": s.label, "rows": rows, "feed": feed(s), "mine": desk.settings(s.clock)["coins"]}
+
+
+def _usd(coin: str, contracts: Optional[float], price: float) -> Optional[float]:
+    return contracts * CONTRACTS[coin].size * price if contracts is not None else None
+
+
+def coin(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    name = _coin(a)
+    row = next((r for r in market(s, desk, recording, a)["rows"] if r["coin"] == name), None)
+    since = s.clock - 14 * DAY
+    out: Dict[str, Any] = {"label": s.label, "coin": name, "row": row, "size": CONTRACTS[name].size, "tick": CONTRACTS[name].tick,
+                           "candles": [list(b[:5]) for b in _bars(s, name, 20)],
+                           "funding": [[t, r] for t, r in sorted(s.funding.get(name, {}).items()) if t >= since],
+                           "open_interest": [], "basis": [], "margin": None, "problems": []}
+    x = s.snapshots.get(name)
+    if x:
+        out["margin"] = {"long": x["overnight_long"], "short": x["overnight_short"]}
+    if s.label == REAL:
+        out["problems"] = _problems(s, name)
+        for r in recording.db.execute("SELECT max(ts), avg(open_interest), avg(last / index_price - 1) FROM snapshots WHERE product_id=? AND ts>=? "
+                                      "GROUP BY CAST(ts AS INTEGER) / 3600 ORDER BY 1", (CONTRACTS[name].product_id, since)):
+            if r[1] is not None:
+                out["open_interest"].append([r[0], r[1] * CONTRACTS[name].size])
+            if r[2] is not None:
+                out["basis"].append([r[0], r[2]])
+    return out
+
+
+def _problems(s: Scene, name: str) -> List[str]:
+    """Why this coin could not be traded now."""
+    recent = [b for b in s.candles.get(name) or () if b.start >= s.now - 3 * DAY]
+    faults = {i.code for i in blocking(check_series(recent, HOUR)) if i.end > s.now - DAY}
+    return sorted(faults | ({s.vetoes[name]} if name in s.vetoes else set()))
+
+
+def _coin(a: Dict[str, Any]) -> str:
+    if a.get("coin") not in CONTRACTS:
+        raise Refused("BAD_COIN")
+    return a["coin"]
+
+
+def calculate(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    """Size a trade, or show what a chosen number of contracts would mean."""
+    name, direction = _coin(a), a.get("direction")
+    if direction not in (1, -1):
+        raise Refused("BAD_ENTRY")
+    entry, stop = d._number(a, "entry"), d._number(a, "stop")
+    if (entry - stop) * direction <= 0:
+        raise Refused("BAD_STOP")
+    if not s.eurusd:
+        raise Refused("NO_EXCHANGE_RATE")
+    equity = d._number(a, "equity_eur") * s.eurusd
+    limits, m = desk.limits(s.clock), s.market(name)
+    spec, p = m.spec, plan(m, direction, entry, stop, None, equity, [], limits, s.clock, typical_hold(()))
+    fill = m.costs.fill(spec, direction, entry)
+    loss_one = loss_per_contract(spec, direction, fill, stop, m.costs)
+    needs = max(loss_one / limits.risk_per_trade, spec.notional(fill) / limits.max_leverage,
+                spec.notional(fill) * assumed_gap(name) / (limits.gap_share * limits.max_drawdown))
+    out = {"label": s.label, "plan": _money(p, s.eurusd), "one_contract_eur": spec.notional(entry) / s.eurusd, "smallest_account_eur": needs / s.eurusd,
+           "loss_one_eur": loss_one / s.eurusd, "eurusd": s.eurusd, "quoted": name in s.snapshots}
+    n = a.get("contracts") or p.contracts
+    if not isinstance(n, int) or isinstance(n, bool) or not 0 <= n <= 1_000_000:
+        raise Refused("BAD_CONTRACTS")
+    out["what_if"] = [_what_if(m, direction, n, entry, x, equity, s.eurusd) for x in a.get("moves", (-0.3, -0.2, -0.1, -0.05, 0.05, 0.1, 0.2, 0.3))] if n else []
+    out["contracts"] = n
+    if n:
+        out["loss_share"] = n * loss_one / equity
+        out["leverage"] = n * spec.notional(entry) / equity
+    return out
+
+
+def _what_if(m: Any, direction: int, n: int, entry: float, move: float, equity: float, eurusd: float) -> Dict[str, Any]:
+    if not isinstance(move, (int, float)) or not -1 < move <= 10:
+        raise Refused("BAD_MOVE")
+    price = entry * (1 + move)
+    pnl = m.spec.pnl(direction, n, entry, price) - 2 * m.costs.fee(m.spec, n, entry)
+    left = equity + pnl
+    needed = m.margin.rate(direction) * m.spec.notional(price, n)
+    return {"move": move, "price": price, "result_eur": pnl / eurusd, "share": pnl / equity,
+            "liquidated": left <= 0 or needed / left >= m.margin.close_out_ratio}
+
+
+def strategies(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    off = desk.settings(s.clock)["strategies_off"]
+    rows = []
+    for name in IDEAS:
+        chosen = next((x for x in s.approved if x.strategy == name), None)
+        engine = s.engines.get(name)
+        status = ("WAITS_FOR_HISTORY" if name == "D-crowded" else "RESEARCH_ONLY" if name == "E-basis" else "NOT_TESTED" if not chosen
+                  else "PAUSED" if name in s.paused else "PAPER")
+        rows.append({"name": name, "status": status, "on": name not in off, "params": chosen.params if chosen else None,
+                     "settings_tried": math.prod(len(v) for v in GRIDS[name].values()) if name in GRIDS else 0,
+                     "past": history(s.past.get(name, ())), "paper": history(engine.out.trades if engine else ()),
+                     "paper_days": (s.now - s.paper_since) // DAY if engine and s.paper_since else 0})
+    return {"label": s.label, "rows": rows, "days": recorded_days(recording), "days_needed": QUOTE_DAYS, "paper_needs": {"days": 56, "signals": 30}}
+
+
+def _line(points: Sequence[Tuple[int, float]], most: int = 160) -> List[List[float]]:
+    step = max(1, len(points) // most)
+    kept = list(points[::-step])[::-1] if points else []
+    return [[t, v] for t, v in kept]
+
+
+def _curve(points: Sequence[Tuple[int, float]], start: float) -> Dict[str, Any]:
+    returns = daily_returns(start, points)
+    return {"line": _line([(t, v / start - 1) for t, v in points]), "return": points[-1][1] / start - 1 if points else None,
+            "drawdown": drawdown([start] + [v for _, v in points]), "sharpe": sharpe(returns)}
+
+
+def performance(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    mine = entries(s, desk)
+    out: Dict[str, Any] = {"label": s.label, "since": s.paper_since, "curves": {}, "strategies": [], "mine": {}}
+    for name, e in s.engines.items():
+        points = [p for p in e.out.equity if p[0] > (s.paper_since or 0)]
+        if points:
+            out["curves"][name] = _curve(points, PAPER_USD)
+        out["strategies"].append(dict(history(e.out.trades), name=name, funding_eur=_eur(sum(t.funding for t in e.out.trades), s),
+                                      fees_eur=_eur(sum(t.fees for t in e.out.trades), s), net_eur=_eur(sum(t.net for t in e.out.trades), s)))
+    for name, points in s.benchmarks.items():
+        out["curves"][name] = _curve(points, 1.0)
+    for money in ("paper", "real"):
+        done = [e for e in mine if e.get("closed") and e["money"] == money]
+        results = [d.result_eur(e) for e in done]
+        bad = [r for r, e in zip(results, done) if e["flags"] or e.get("broke")]
+        by_flag: Dict[str, List[float]] = {}
+        for r, e in zip(results, done):
+            for f in e["flags"] + (["ADMITTED"] if e.get("broke") else []):
+                by_flag.setdefault(f, []).append(r)
+        by_mood: Dict[str, List[float]] = {}
+        for r, e in zip(results, done):
+            by_mood.setdefault(e.get("emotion") or "none", []).append(r)
+        out["mine"][money] = {"trades": len(done), "result_eur": sum(results), "wins": sum(r > 0 for r in results),
+                              "followed_eur": sum(results) - sum(bad), "mistakes": len(bad), "mistakes_eur": sum(bad),
+                              "funding_eur": sum(e["funding"] / e["eurusd"] for e in done), "fees_eur": sum(e["fees"] / e["eurusd"] for e in done),
+                              "by_flag": {k: [len(v), sum(v)] for k, v in sorted(by_flag.items())},
+                              "by_mood": {k: [len(v), sum(v)] for k, v in sorted(by_mood.items())}}
+    out["skipped"] = sum(e["kind"] == "skipped" for e in mine)
+    return out
+
+
+def _eur(x: float, s: Scene) -> Optional[float]:
+    return x / s.eurusd if s.eurusd else None
+
+
+# Journal ------------------------------------------------------------------------------------------
+def journal(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    rows = [dict(e, result_eur=d.result_eur(e)) for e in entries(s, desk)][::-1]
+    return {"label": s.label, "rows": rows, "read_only": s.journal is not None}
+
+
+def _own(s: Scene) -> None:
+    if s.journal is not None:
+        raise Refused("MADE_UP_IS_READ_ONLY")
+
+
+def journal_add(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    _own(s)
+    money = a["entry"].get("money") or "paper"
+    return {"id": d.add_entry(desk, a["entry"], s.clock, s.eurusd, account(s, desk, money), guard(s, desk, money)[0])}
+
+
+def journal_stop(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    _own(s)
+    d.move_stop(desk, a["id"], a.get("stop"))
+    return {}
+
+
+def journal_close(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    _own(s)
+    d.close_entry(desk, a["id"], a.get("exit"), a.get("fees"), a.get("funding"), s.clock, s.eurusd, a.get("emotion"), a.get("broke"))
+    return {"result_eur": d.result_eur(desk.entry(a["id"]))}
+
+
+def journal_delete(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    _own(s)
+    desk.remove(a["id"])
+    return {}
+
+
+def reviewed(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    """The owner has reviewed a 10% drawdown. Trading may start again a day later."""
+    _own(s)
+    if a.get("money") not in ("paper", "real") or guard(s, desk, a["money"])[0] != "DRAWDOWN_HALT":
+        raise Refused("NOTHING_TO_REVIEW")
+    desk.put("reviewed." + a["money"], s.clock)
+    return {}
+
+
+# Settings -----------------------------------------------------------------------------------------
+def settings(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    fx = desk.get("eurusd")
+    return {"values": desk.settings(s.clock), "caps": d.CAPS, "coins": list(CONTRACTS), "eurusd": fx, "delay": d.LOOSEN_DELAY,
+            "email_problem": desk.get("email_problem")}
+
+
+def change(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    desk.change(a["key"], a["value"], s.clock)
+    return {}
+
+
+def backup(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    return desk.dump()
+
+
+def restore(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    try:
+        desk.load_dump(a["data"], s.clock)
+    except (KeyError, TypeError, AttributeError) as e:
+        raise Refused("NOT_A_BACKUP") from e
+    return {}
+
+
+def forget(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    desk.forget_everything()
+    return {}
+
+
+VIEWS: Dict[str, Callable[[Scene, Desk, Store, Dict[str, Any]], Dict[str, Any]]] = {f.__name__: f for f in (
+    today, signal, market, coin, calculate, strategies, performance, journal, journal_add, journal_stop, journal_close, journal_delete,
+    reviewed, settings, change, backup, restore, forget)}
+
+
+def call(recording_path: str, desk_path: str, view: str, arguments: str, clock: Optional[float] = None) -> str:
+    """The one entrance. Known problems come back as {"error": code}, never as a crash."""
+    recording, desk = Store(recording_path), Desk(desk_path)
+    try:
+        if view == "check":
+            from .selfcheck import check
+            return json.dumps(check())
+        if view not in VIEWS:
+            raise Refused("NO_SUCH_VIEW")
+        return json.dumps(VIEWS[view](get_scene(recording, desk, clock, view), desk, recording, json.loads(arguments or "{}")), allow_nan=False)
+    except Refused as e:
+        return json.dumps({"error": str(e)})
+    finally:
+        recording.close()
+        desk.close()

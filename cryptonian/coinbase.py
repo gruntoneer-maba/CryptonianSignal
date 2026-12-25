@@ -102,6 +102,17 @@ class CoinbasePublic:
                 self._sleep(0.12)
         return [found[k] for k in sorted(found)]
 
+    def price(self, product_id: str) -> float:
+        """Last price of any public product, spot included."""
+        reply, _ = self._get("/products/" + product_id)
+        try:
+            price = float(reply["price"])
+        except (KeyError, TypeError, ValueError) as e:
+            raise DataError("no price for %s: %r" % (product_id, e)) from e
+        if not 0 < price < float("inf"):
+            raise DataError("no price for %s" % product_id)
+        return price
+
     def snapshot(self, product_id: str) -> Snapshot:
         return self.product(product_id)[0]
 

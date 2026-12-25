@@ -1,7 +1,11 @@
-"""Drives the debug app on an emulator: python android/smoke_test.py APK SCREENSHOT_FOLDER
+"""Drives the debug app on an emulator: python android/smoke_test.py RECORDER_APK APP_APK SCREENSHOT_FOLDER
 
-It uses the real Coinbase API, and prints counts only, never prices. The emulator needs root (no Play Store image).
+RECORDER_APK is the first recorder, version 0.1.31. The app is installed over it, as on the owner's phone.
+
+It uses the real Coinbase API. This repository is public and Coinbase's data is not ours to publish, so it prints counts
+only, and paints over every figure and chart in its screenshots. It needs Pillow for that. The emulator needs root (no Play Store image).
 """
+import io
 import re
 import sqlite3
 import subprocess
@@ -11,12 +15,16 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from PIL import Image, ImageDraw
+
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from cryptonian.cli import main as cryptonian  # noqa: E402
+from cryptonian.selfcheck import fingerprint  # noqa: E402
 
 APP = "ie.cybercorvus.cryptoniansignal"
 SLOT = 600
+DATA = re.compile(r"\d|candles|lumânări|Trending|Ranging|Stressed|În trend|Laterală|Tensionată")  # texts and charts made of market data
 
 
 def adb(*args, check=True, binary=False):
@@ -39,7 +47,7 @@ def wait(what, test, seconds=90):
             return found
         time.sleep(2)
     shot("failure")
-    print(adb("logcat", "-d", "-s", "Recorder:*", "AndroidRuntime:E", "python.stderr:*", "ActivityManager:W")[-6000:])
+    print(adb("logcat", "-d", "-s", "Recorder:*", "AndroidRuntime:E", "Engine:*", "Capacitor*:W", "chromium:W", "python.stderr:*", "ActivityManager:W")[-6000:])
     raise SystemExit("FAILED: " + what)
 
 
@@ -51,33 +59,63 @@ def root():
     wait("root access", is_root)
 
 
-def screen():
-    """Every visible text with the middle of its box."""
+def nodes():
+    """Every visible text with its box."""
     shell("uiautomator dump /sdcard/ui.xml", check=False)
     try:
-        nodes = ET.fromstring(shell("cat /sdcard/ui.xml", check=False)).iter("node")
+        found = ET.fromstring(shell("cat /sdcard/ui.xml", check=False)).iter("node")
     except ET.ParseError:
-        return {}
-    found = {}
-    for n in nodes:
+        return []
+    out = []
+    for n in found:
         a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds")))
-        if n.get("text"):
-            found.setdefault(n.get("text"), ((a + c) // 2, (b + d) // 2))
+        out += [(t, (a, b, c, d)) for t in (n.get("text"), n.get("content-desc")) if t and c > a and d > b]
+    return out
+
+
+def screen():
+    """Every visible text with the middle of its box."""
+    found = {}
+    for t, (a, b, c, d) in nodes():
+        found.setdefault(t, ((a + c) // 2, (b + d) // 2))
     return found
 
 
-def tap(text, scroll=False):
+def shows(text):
+    return lambda: any(text.lower() in t.lower() for t in screen())
+
+
+def scroll(up=False):
+    shell("input swipe 500 %d 500 %d 400" % ((800, 1500) if up else (1500, 800)))
+    time.sleep(1)
+
+
+def tap(text, scrolling=False):
+    """Tap the text, or the first one that begins with it. What lies under the menu at the bottom doesn't count as visible."""
     def visible():
-        at = {k.lower(): v for k, v in screen().items()}.get(text.lower())
-        if at is None and scroll:
-            shell("input swipe 500 1300 500 700 300")
-        return at
+        at = {k.lower(): v for k, v in screen().items()}
+        found = at.get(text.lower()) or next((v for k, v in at.items() if k.startswith(text.lower())), None)
+        if scrolling and (found is None or not 200 < found[1] < 2050):
+            scroll()
+            return None
+        return found
     x, y = wait("see '%s'" % text, visible)
     shell("input tap %d %d" % (x, y))
 
 
 def shot(name):
-    (SHOTS / (name + ".png")).write_bytes(adb("exec-out", "screencap", "-p", binary=True))
+    """A screenshot without market data. Made-up prices may stay."""
+    raw = adb("exec-out", "screencap", "-p", binary=True)
+    boxes = nodes()
+    image = Image.open(io.BytesIO(raw)).convert("RGB")
+    if not any(mark in t for t, _ in boxes for mark in ("Random numbers", "Numere aleatorii")):
+        draw = ImageDraw.Draw(image)
+        for t, box in boxes:
+            if DATA.search(t):
+                draw.rectangle(box, fill="#8899aa")
+        if not boxes:  # nothing is known about what it shows
+            draw.rectangle((0, 0, *image.size), fill="#8899aa")
+    image.save(SHOTS / (name + ".png"))
 
 
 def passes():
@@ -112,28 +150,85 @@ def next_alarm():
         shell("cmd alarm set-time %d" % (target * 1000))
 
 
-def run(apk):
+def log(text):
+    return lambda: text in adb("logcat", "-d", "-s", "Recorder:*", "Engine:*")
+
+
+def desk(query):
+    """Ask the app's own database, for counts only."""
+    with tempfile.TemporaryDirectory() as d:
+        for f in ("signals.sqlite", "signals.sqlite-wal"):
+            (Path(d) / f).write_bytes(adb("exec-out", "cat /data/data/%s/databases/%s 2>/dev/null" % (APP, f), check=False, binary=True))
+        db = sqlite3.connect(str(Path(d) / "signals.sqlite"))
+        try:
+            return db.execute(query).fetchone()[0]
+        except sqlite3.Error:
+            return 0
+        finally:
+            db.close()
+
+
+def start():
+    shell("am start -W -n %s/.MainActivity" % APP)
+
+
+def run(recorder, apk):
     root()
     adb("uninstall", APP, check=False)
-    adb("install", apk)
+    adb("install", recorder)
     shell("settings put global auto_time 0")
-    shell("am start -W -n %s/.MainActivity" % APP)
-    wait("first screen", lambda: "Not recording" in screen())
-    time.sleep(3)
-    shot("1-first-start")
+    start()
+    wait("the first recorder starts", shows("Not recording"))
     shell("pm grant %s android.permission.POST_NOTIFICATIONS" % APP)
     tap("Start recording")
-    wait("the first pass saves all 24 contracts", lambda: passes()[1] == 24)
-    wait("status shows the pass", lambda: any("24 coins" in t for t in screen()))
-    shot("2-recording")
-    tap("Allow background use")
-    tap("Allow")
-    wait("battery saving no longer applies", lambda: APP in shell("dumpsys deviceidle whitelist"))
+    wait("the first recorder saves all 24 contracts", lambda: passes()[1] == 24)
     shell("input keyevent HOME")
 
     n = passes()[0]
+    adb("install", "-r", apk)
+    wait("after the update it goes on recording by itself, and the old quotes are still there", grew(n))
+    wait("it looks for signals after recording", log("look finished"), 240)
+    wait("candles of all 24 coins are stored", lambda: desk("SELECT count(DISTINCT product) FROM candles") == 24, 60)
+
+    start()
+    wait("the introduction", shows("It mostly says stand aside"))
+    time.sleep(2)
+    shot("01-welcome")
+    tap("Next")
+    tap("Next")
+    tap("Allow background use")
+    tap("Allow")
+    wait("battery saving no longer applies", lambda: APP in shell("dumpsys deviceidle whitelist"))
+    tap("Start")
+    wait("the Today screen stands aside", shows("No strategy has passed its test yet"))
+    time.sleep(3)
+    shot("02-today")
+    assert desk("SELECT count(*) FROM signals") == 0, "there must be no signal before a strategy has passed"
+    tap("Market")
+    wait("the market screen lists coins", shows("ETH"))
+    time.sleep(1)
+    shot("03-market")
+    tap("BTC")
+    wait("a coin opens", shows("Open interest"))
+    shot("04-coin")
+    shell("input keyevent BACK")
+    wait("the back button returns to the market", shows("Other coins"))
+
+    tap("More")
+    tap("Settings")
+    tap("Send a test notification", scrolling=True)
+    wait("a test alert arrives", lambda: "Test alert" in shell("dumpsys notification --noredact"))
+    tap("Run the check", scrolling=True)
+    wait("the engine check finishes", shows("Identical: "), 240)
+    found = fingerprint()
+    assert any(found["fingerprint"][:16] in t for t in screen()), "the phone's fingerprint differs from this computer's"
+    print("ok   the phone and this computer agree on %d signals and %d trades" % (found["signals"], found["trades"]))
+    shot("05-check")
+    shell("input keyevent HOME")
+
     shell("dumpsys battery unplug")
     shell("input keyevent SLEEP")
+    n = passes()[0]
     wait("deep sleep", lambda: "deep idle mode" in shell("dumpsys deviceidle force-idle deep"))
     next_alarm()
     wait("records during deep sleep", grew(n))
@@ -149,10 +244,6 @@ def run(apk):
     assert pid() != old
 
     n = passes()[0]
-    adb("install", "-r", apk)
-    wait("records again after an update, without opening the app", grew(n))
-
-    n = passes()[0]
     boot = "cat /proc/sys/kernel/random/boot_id"
     before = shell(boot).strip()
     adb("reboot")  # returns before the phone goes down, so look for a new boot, not just a finished one
@@ -164,15 +255,17 @@ def run(apk):
     shell("wm dismiss-keyguard")
     shell("cmd statusbar expand-notifications")
     time.sleep(3)
-    shot("3-notification")
+    shot("06-notification")
     shell("cmd statusbar collapse")
 
     shell("cmd uimode night yes")
-    shell("am start -W -n %s/.MainActivity" % APP)
-    time.sleep(3)
-    shot("4-dark")
-    tap("Save a copy", scroll=True)
-    wait("Android asks where to save", lambda: any(t.startswith("recording-") for t in screen()))
+    start()
+    wait("the dark screen", shows("Stand aside"))
+    shot("07-dark")
+    tap("More")
+    tap("Settings")
+    tap("Save a copy of the recording", scrolling=True)
+    wait("Android asks where to save", shows("recording-"))
     tap("Save")
     found = wait("the copy is saved", lambda: shell("ls /sdcard/Download/recording-*.gz", check=False).strip())
     time.sleep(3)
@@ -185,22 +278,28 @@ def run(apk):
     print("ok   the copy imports on a computer: %d quotes" % rows)
 
     shell("cmd uimode night no")
-    shell("cmd locale set-app-locales %s --locales ro" % APP)
-    shell("am start -W -n %s/.MainActivity" % APP)
-    wait("Romanian", lambda: "Se înregistrează" in screen())
-    shot("5-romanian")
-    shell("input swipe 500 1500 500 300 300")
-    time.sleep(1)
-    shot("6-romanian-bottom")
-    shell("cmd locale set-app-locales %s --locales en" % APP)
-    shell("am start -W -n %s/.MainActivity" % APP)
-    wait("English", lambda: "Recording" in screen())
-    shell("input swipe 500 700 500 1700 200")
-    tap("Stop recording")
-    wait("asks before stopping", lambda: "KEEP RECORDING" in screen())  # Android writes dialog buttons in capitals
-    shot("7-stop")
-    tap("Stop recording")
-    wait("stops", lambda: "ServiceRecord" not in shell("dumpsys activity services " + APP))
+    for _ in range(4):
+        scroll(up=True)
+    tap("Română", scrolling=True)
+    wait("Romanian", shows("Limbă și aspect"))
+    tap("Prețuri inventate", scrolling=True)
+    tap("Astăzi") if shows("Astăzi")() else None
+    wait("made-up prices are labelled", shows("Numere aleatorii"), 120)
+    time.sleep(5)
+    shot("08-made-up")
+    tap("Înapoi la datele reale")
+    wait("real data stands aside", shows("Nicio strategie"))
+    shot("09-romanian")
+    tap("Mai mult")
+    tap("Setări")
+    tap("Oprește înregistrarea", scrolling=True)
+    wait("asks before stopping", shows("Continuă înregistrarea"))
+    shot("10-stop")
+    tap("Oprește înregistrarea")
+    services = lambda: re.findall(r"ServiceRecord\{.*", shell("dumpsys activity services " + APP))
+    time.sleep(5)
+    print("services left: %s" % services(), flush=True)  # the browser inside the app may have its own
+    wait("stops", lambda: not any("RecorderService" in s for s in services()))
     n = passes()[0]
     next_alarm()
     time.sleep(25)
@@ -210,7 +309,7 @@ def run(apk):
 
 
 if __name__ == "__main__":
-    SHOTS = Path(sys.argv[2])
+    SHOTS = Path(sys.argv[3])
     SHOTS.mkdir(parents=True, exist_ok=True)
-    run(sys.argv[1])
+    run(sys.argv[1], sys.argv[2])
     print("PASSED")

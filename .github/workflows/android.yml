@@ -1,7 +1,7 @@
 name: android
 on:
   pull_request:
-    paths: ["android/**", "cryptonian/**", ".github/workflows/android.yml"]
+    paths: ["android/**", "app/**", "cryptonian/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,6 +22,16 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Build the screens
+        working-directory: app
+        run: |
+          npm ci
+          npm run sync
       - name: Build and check
         working-directory: android
         run: |
@@ -30,6 +40,22 @@ jobs:
             sleep "$wait"
           done
           ./gradlew :app:assembleDebug :app:lintDebug --console=plain
+      - name: Build the first recorder, to test the update from it
+        run: |
+          git worktree add ../recorder 78fe42e948ee44235044beb18c5aac1d247be6375c23852aacee9cf2c757cd67  # version 0.1.31
+          cd ../recorder/android
+          for wait in 30 90 0; do
+            ./gradlew :app:assembleDebug --console=plain && break
+            sleep "$wait"
+          done
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/recorder.apk"
+      - name: Sign both with one throwaway key, or Android refuses the update
+        run: |
+          pass=$(openssl rand -hex 16)
+          keytool -genkeypair -keystore "$RUNNER_TEMP/test.jks" -storepass "$pass" -alias test -keyalg RSA -keysize 2048 -dname CN=test
+          signer=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$signer" sign --ks "$RUNNER_TEMP/test.jks" --ks-pass "pass:$pass" recorder.apk
+          "$signer" sign --ks "$RUNNER_TEMP/test.jks" --ks-pass "pass:$pass" --out signals.apk android/app/build/outputs/apk/debug/app-debug.apk
       - name: Let the emulator use hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -54,11 +80,12 @@ jobs:
       - name: Use the app
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          python android/smoke_test.py android/app/build/outputs/apk/debug/app-debug.apk screenshots
+          pip install --quiet pillow
+          python android/smoke_test.py recorder.apk signals.apk screenshots
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: screenshots
           path: |
             screenshots/
-            android/app/build/reports/lint-results-debug.txt
+            android/app/build/reports/lint-results-debug.*

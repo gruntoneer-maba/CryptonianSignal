@@ -1,0 +1,85 @@
+# The Android app
+
+One app that records the market, runs the approved strategies on the phone and sends alerts to the phone and by
+email. It never places an order and never asks for a Coinbase key.
+
+**It says stand aside until a strategy has passed.** `cryptonian/approved.py` lists the strategies that have passed
+the [approved rules](PHASE2_PROTOCOL.md) on real prices. The list is empty, and no strategy or benchmark touches
+real prices while it is. A test makes the build fail if one does. To see the screens in use, switch on made-up
+prices in Settings. They are random and marked on every screen.
+
+## How it fits together
+
+```
+app/        screens: Preact and TypeScript in a Capacitor WebView
+android/    the phone: wake-ups, notifications, files, encrypted email key
+cryptonian/ the engine: Python, copied into the app unchanged by Chaquopy
+```
+
+- **One strategy code.** `live.py` is the backtester itself, run up to the current hour. Paper trading and backtest
+  can't drift apart, because there is nothing separate to drift. Tests check that later candles never change earlier
+  signals.
+- **The same result on the phone.** Settings has an engine check. It runs all four strategies on made-up prices and
+  compares every signal, trade and account value with the computer's. The emulator test repeats it for each change.
+- **Recording comes first.** Every ten minutes the phone saves quotes, and only then looks for signals, on a separate
+  thread. A failure there can't delay or damage the recording, which has a database of its own.
+- **No WebSocket.** Signals come from closed 4-hour candles, so asking every ten minutes loses nothing and keeps the
+  battery alive.
+
+## Alerts
+
+| Alert | When |
+|---|---|
+| Signal | An approved strategy enters or exits, once |
+| Your limits | A daily, weekly or 10% loss limit is reached |
+| Your open trade | Funding is expensive, margin went up, or the weekly closure is near |
+| Recording stalled | Nothing saved for 45 minutes |
+
+Alerts can be late or missing. **They don't replace a stop order at Coinbase.** Quiet hours remove the sound, not the
+alert.
+
+Email goes from the phone straight to [resend.com](https://resend.com), with a key of your own that may only send.
+Resend's test sender delivers only to the address of your own account. The key is encrypted by the Android Keystore
+and is not in the backup. A dead phone can't send anything, so silence is reported by
+[healthchecks.io](RECORDER.md#on-an-android-phone).
+
+## Limits
+
+Risk for each trade is 0.25% (at most 0.5%), total leverage 0.33, losses 1% a day and 3% a week, and everything stops
+at a 10% fall. Making a limit tighter works at once. Making it looser waits 24 hours, also through a backup.
+The journal marks broken rules by itself: no signal, too much risk or leverage, adding to a loser, a widened stop,
+trading during a loss limit.
+
+## Data
+
+Everything stays on the phone: `market.sqlite` holds the recording, `signals.sqlite` the settings, journal, candles
+and alerts. The app contacts Coinbase for public prices, resend.com and healthchecks.io if you set them up, and
+nothing else. The backup holds settings and journal, encrypted with AES-256-GCM and a key derived from your password
+(PBKDF2, 600,000 rounds). A forgotten password can't be recovered.
+
+## Not there yet
+
+- Automatic weekly backup. For now it is a button.
+- A warning before a contract expires. These contracts expire in December 2030.
+- Live paper results. They start when a strategy is approved.
+
+## Build
+
+Node 24, JDK 21, Android SDK 37 and Python 3.13.
+
+```sh
+cd app && npm ci && npm test && npm run sync   # screens, then copies them into android/
+cd ../android && ./gradlew :app:assembleDebug
+```
+
+To see the screens in a desktop browser: `cd app && npm run build && python dev/server.py --filled`.
+
+Release builds read `CRYPTONIAN_KEYSTORE` and `CRYPTONIAN_KEYSTORE_PASSWORD`. The signing key is never in this
+repository. Build releases from `main`: the version number is the number of commits. An update keeps the recording as
+long as the application ID, the signing key and the name `market.sqlite` stay the same, and
+`android/smoke_test.py` tests exactly that against the first recorder.
+
+## Third-party parts
+
+Python (PSF licence), Chaquopy (MIT), Capacitor (MIT), AndroidX (Apache 2.0), Preact (MIT), Atkinson Hyperlegible Next
+(SIL OFL 1.1), certifi (MPL 2.0), OpenSSL (Apache 2.0), SQLite (public domain) and tzdata (Apache 2.0).

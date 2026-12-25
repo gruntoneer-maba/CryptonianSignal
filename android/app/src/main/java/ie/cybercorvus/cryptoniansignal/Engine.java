@@ -6,10 +6,13 @@ import com.chaquo.python.PyObject;
 import com.chaquo.python.Python;
 import com.chaquo.python.android.AndroidPlatform;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** The bridge to cryptonian/phone.py. Slow: never call it on the main thread. */
+import java.util.TimeZone;
+
+/** The bridge to the Python package. Slow: never call it on the main thread. */
 final class Engine {
     private Engine() {}
 
@@ -27,15 +30,40 @@ final class Engine {
         }
     }
 
-    private static synchronized PyObject phone(Context c) {
+    private static PyObject phone(Context c) {
+        return module(c, "phone");
+    }
+
+    private static synchronized PyObject module(Context c, String name) {
         if (!Python.isStarted()) {
             Python.start(new AndroidPlatform(c.getApplicationContext()));
         }
-        return Python.getInstance().getModule("cryptonian.phone");
+        return Python.getInstance().getModule("cryptonian." + name);
     }
 
     private static String db(Context c) {
         return c.getDatabasePath("market.sqlite").getAbsolutePath();
+    }
+
+    /** The owner's settings, journal and alerts. Separate, so that nothing in it can harm the recording. */
+    private static String desk(Context c) {
+        return c.getDatabasePath("signals.sqlite").getAbsolutePath();
+    }
+
+    /** Everything a screen shows or changes, as JSON. */
+    static String view(Context c, String view, String args) {
+        return module(c, "app").callAttr("call", db(c), desk(c), view, args).toString();
+    }
+
+    /** Fetches the closed candles, works out the signals and sends the emails. Returns the new alerts. */
+    static JSONArray look(Context c) throws JSONException {
+        String found = module(c, "watch").callAttr("pass_once", db(c), desk(c), Words.phone(c), TimeZone.getDefault().getID(),
+                Settings.mailKey(c), Settings.mailTo(c)).toString();
+        return new JSONObject(found).getJSONArray("alerts");
+    }
+
+    static String testMail(Context c) {
+        return module(c, "watch").callAttr("test_email", Words.language(c), Settings.mailKey(c), Settings.mailTo(c)).toString();
     }
 
     static State tick(Context c) throws JSONException {
