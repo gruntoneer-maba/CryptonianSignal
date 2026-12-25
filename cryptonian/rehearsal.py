@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import math
 import random
-from concurrent.futures import ProcessPoolExecutor
 from functools import lru_cache
 from typing import Any, Dict, List, Sequence, Tuple
 
@@ -87,6 +86,7 @@ def rehearse(names: Sequence[str], days: int, seeds: Sequence[int], workers: int
     """One row for each setting, added up over all seeds."""
     jobs = [(n, i, days, seed) for seed in seeds for n in names for i in range(len(list(variants(n))))]
     if workers > 1:
+        from concurrent.futures import ProcessPoolExecutor  # not available on Android
         with ProcessPoolExecutor(workers) as pool:
             done = list(pool.map(_one, jobs, chunksize=4))
     else:

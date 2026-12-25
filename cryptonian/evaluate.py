@@ -31,15 +31,14 @@ from .regime import classify
 from .rehearsal import made_up_prices
 from .store import Store
 from .strategies import GRIDS, build
-from .strategy import Context, Decision, Strategy, stand_aside
+from .strategy import Gate, Strategy
 from .stress import SpikedFunding
-from .universe import measure, verdict
+from .universe import QUOTE_DAYS, measure, verdict
 from .validation import ExperimentLog, Holdout, Window, neighbour_share, neighbours, walk_forward
 
 CORE = ("BTC", "ETH")
 EQUITY = 50_000.0
 YEAR = 365 * DAY
-QUOTE_DAYS = 14
 LONG_HOLE = 30 * DAY        # a coin with a longer break than this starts after it
 Key = Tuple[Any, ...]
 Grids = Mapping[str, Mapping[str, Tuple[Any, ...]]]
@@ -167,24 +166,6 @@ def _between(bars: Sequence[Bar], first: int, last: int) -> Sequence[Bar]:
 
 
 # One run ------------------------------------------------------------------------------------------
-class _Gate:
-    """Lets a strategy watch the warm-up period without trading, and leaves out what is not tested."""
-
-    def __init__(self, inner: Strategy, start: int, directions: Tuple[int, ...], no_shorts: Tuple[str, ...]):
-        self.inner, self.start, self.directions, self.no_shorts = inner, start, directions, no_shorts
-        self.name, self.timeframe, self.lookback, self.params = inner.name, inner.timeframe, inner.lookback, inner.params
-
-    def decide(self, ctx: Context) -> Decision:
-        if ctx.now < self.start:
-            return stand_aside("warming up")
-        d = self.inner.decide(ctx)
-        if ctx.position is None and d.action in ("LONG", "SHORT"):
-            side = 1 if d.action == "LONG" else -1
-            if side not in self.directions or (side < 0 and ctx.underlying in self.no_shorts):
-                return stand_aside("this direction is not tested here")
-        return d
-
-
 def run_window(source: Source, stage: str, coins: Sequence[str], strategy: Strategy, start: int, end: int,
                directions: Tuple[int, ...] = (1, -1), cost_multiplier: float = 1.0, outages: Sequence[Outage] = (),
                spike: Optional[int] = None) -> Result:
@@ -199,7 +180,7 @@ def run_window(source: Source, stage: str, coins: Sequence[str], strategy: Strat
         funding = SpikedFunding(m.funding, spike, spike + LIMITS["spike_hours"] * HOUR, LIMITS["spike_rate"]) if spike else m.funding
         pairs.append((replace(m, bars=bars, costs=m.costs.scaled(cost_multiplier), funding=funding,
                               reference=_between(m.reference, warm, end) if m.reference else m.reference),
-                      _Gate(strategy, start, directions, source.no_shorts)))
+                      Gate(strategy, start, directions, source.no_shorts)))
     if not pairs:
         return idle(start, end)
     r = run(pairs, EQUITY, outages=[o for o in outages if start <= o.start < end])

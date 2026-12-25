@@ -19,6 +19,7 @@ LIMITS = {"SPREAD": 15.0,       # median, bps, at most
           "VOLUME": 1_000_000.0,  # median dollars a day over 30 days, at least
           "COST": 0.15,         # round trip as a share of the loss at a 4h stop, at most
           "HISTORY": 2.0}       # years of spot candles, at least
+QUOTE_DAYS = 14                 # complete days of recorded quotes before the list may be frozen
 
 
 class CoinStats(NamedTuple):

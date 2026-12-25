@@ -1,0 +1,318 @@
+"""What the app remembers about its owner: settings, journal, signals and alerts. It never leaves the phone.
+
+It lives in a database of its own, so that nothing here can touch the recording.
+"""
+from __future__ import annotations
+
+import json
+from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
+
+from .bars import DAY
+from .contracts import CONTRACTS, ContractSpec
+from .margin import MarginModel
+from .risk import LossGuard, OpenRisk, RiskLimits
+from .store import Store
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS journal(id INTEGER PRIMARY KEY, entry TEXT);
+CREATE TABLE IF NOT EXISTS signals(key TEXT PRIMARY KEY, ts INTEGER, signal TEXT) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS alerts(key TEXT PRIMARY KEY, ts INTEGER, title TEXT, body TEXT, mailed INTEGER) WITHOUT ROWID;
+"""
+
+LOOSEN_DELAY = DAY
+_R = RiskLimits()
+# Numbers where more means more risk, with their defaults. The caps are enforced by RiskLimits as well.
+RISK_DEFAULTS: Dict[str, Optional[float]] = {
+    "equity_eur": None, "risk_per_trade": _R.risk_per_trade, "max_leverage": _R.max_leverage,
+    "daily_loss": _R.daily_loss, "weekly_loss": _R.weekly_loss, "max_drawdown": _R.max_drawdown}
+CAPS = {k: RiskLimits._CAPS[k] for k in RISK_DEFAULTS if k in RiskLimits._CAPS}
+PLAIN_DEFAULTS: Dict[str, Any] = {
+    "coins": ["BTC", "ETH"],                 # shown first and used for alerts
+    "strategies_off": [],
+    "quiet": {"on": False, "from": "22:00", "to": "07:00"},
+    "alert_signals": True, "alert_warnings": True,
+    "language": "auto", "theme": "auto", "demo": False, "welcomed": False,
+}
+FLAGS = ("NO_SIGNAL", "OVER_RISK", "OVER_LEVERAGE", "AVERAGED_DOWN", "WIDENED_STOP", "DURING_COOLDOWN")
+
+
+class Refused(ValueError):
+    """The request breaks a rule. The message is a code that the screens translate."""
+
+
+class Desk(Store):
+    def __init__(self, path: str):
+        super().__init__(path)
+        self.db.executescript(_SCHEMA)
+
+    def get(self, key: str, default: Any = None) -> Any:
+        r = self.db.execute("SELECT value FROM kv WHERE key=?", (key,)).fetchone()
+        return json.loads(r[0]) if r else default
+
+    def put(self, key: str, value: Any) -> None:
+        with self.db:
+            self.db.execute("INSERT OR REPLACE INTO kv VALUES(?,?)", (key, json.dumps(value)))
+
+    # settings: tightening a limit is instant, loosening one waits a day ---------------------------
+    def settings(self, now: int) -> Dict[str, Any]:
+        out = {k: self.get("set." + k, d) for k, d in PLAIN_DEFAULTS.items()}
+        out["pending"] = {}
+        for k, d in RISK_DEFAULTS.items():
+            out[k] = self.get("set." + k, d)
+            wait = self.get("wait." + k)
+            if wait and wait["at"] <= now:
+                self._apply(k, wait["value"])
+                out[k] = wait["value"]
+            elif wait:
+                out["pending"][k] = wait
+        wait = self.get("wait.strategies_off")
+        if wait and wait["at"] <= now:
+            self._apply("strategies_off", wait["value"])
+            out["strategies_off"] = wait["value"]
+        elif wait:
+            out["pending"]["strategies_off"] = wait
+        return out
+
+    def _apply(self, key: str, value: Any) -> None:
+        self.put("set." + key, value)
+        with self.db:
+            self.db.execute("DELETE FROM kv WHERE key=?", ("wait." + key,))
+
+    def change(self, key: str, value: Any, now: int) -> None:
+        current = self.settings(now)
+        if key in RISK_DEFAULTS:
+            if not isinstance(value, (int, float)) or isinstance(value, bool) or not 0 < value < 1e9:
+                raise Refused("NOT_A_NUMBER")
+            if key in CAPS and value > CAPS[key] + 1e-12:
+                raise Refused("ABOVE_HARD_CAP")
+            looser = current[key] is not None and value > current[key]
+        elif key == "strategies_off":
+            value = sorted(set(value))
+            looser = bool(set(current[key]) - set(value))
+        elif key in PLAIN_DEFAULTS:
+            if type(value) is not type(PLAIN_DEFAULTS[key]):
+                raise Refused("NOT_A_SETTING")
+            if key == "coins" and not (value and set(value) <= set(CONTRACTS)):
+                raise Refused("NOT_A_SETTING")
+            looser = False
+        else:
+            raise Refused("NOT_A_SETTING")
+        if looser:
+            self.put("wait." + key, {"value": value, "at": now + LOOSEN_DELAY})
+        else:
+            self._apply(key, value)
+
+    def limits(self, now: int) -> RiskLimits:
+        s = self.settings(now)
+        return RiskLimits(**{k: s[k] for k in CAPS})
+
+    # journal --------------------------------------------------------------------------------------
+    def entries(self) -> List[Dict[str, Any]]:
+        return [dict(json.loads(r["entry"]), id=r["id"]) for r in self.db.execute("SELECT * FROM journal ORDER BY id")]
+
+    def entry(self, id: int) -> Dict[str, Any]:
+        r = self.db.execute("SELECT entry FROM journal WHERE id=?", (id,)).fetchone()
+        if r is None:
+            raise Refused("NO_SUCH_ENTRY")
+        return dict(json.loads(r[0]), id=id)
+
+    def write(self, entry: Dict[str, Any]) -> int:
+        body = json.dumps({k: v for k, v in entry.items() if k != "id"})
+        with self.db:
+            if entry.get("id"):
+                self.db.execute("UPDATE journal SET entry=? WHERE id=?", (body, entry["id"]))
+                return entry["id"]
+            return self.db.execute("INSERT INTO journal(entry) VALUES(?)", (body,)).lastrowid
+
+    def remove(self, id: int) -> None:
+        with self.db:
+            self.db.execute("DELETE FROM journal WHERE id=?", (id,))
+
+    # signals and alerts ---------------------------------------------------------------------------
+    def remember_signal(self, key: str, ts: int, signal: Dict[str, Any]) -> bool:
+        """Keep a signal as it was first shown. Returns False if it was already there."""
+        with self.db:
+            return self.db.execute("INSERT OR IGNORE INTO signals VALUES(?,?,?)", (key, ts, json.dumps(signal))).rowcount > 0
+
+    def signal(self, key: str) -> Optional[Dict[str, Any]]:
+        r = self.db.execute("SELECT signal FROM signals WHERE key=?", (key,)).fetchone()
+        return json.loads(r[0]) if r else None
+
+    def raise_alert(self, key: str, ts: int, title: str, body: str) -> bool:
+        """The key makes an alert unique, so opening the app or a restart can't repeat it."""
+        with self.db:
+            return self.db.execute("INSERT OR IGNORE INTO alerts VALUES(?,?,?,?,0)", (key, ts, title, body)).rowcount > 0
+
+    def unmailed(self, since: int) -> List[Dict[str, Any]]:
+        return [dict(r) for r in self.db.execute("SELECT * FROM alerts WHERE mailed=0 AND ts>=? ORDER BY ts, key", (since,))]
+
+    def mark_mailed(self, key: str) -> None:
+        with self.db:
+            self.db.execute("UPDATE alerts SET mailed=1 WHERE key=?", (key,))
+
+    def recent_alerts(self, count: int = 30) -> List[Dict[str, Any]]:
+        return [dict(r) for r in self.db.execute("SELECT key, ts, title, body FROM alerts ORDER BY ts DESC, key LIMIT ?", (count,))]
+
+    # backup ---------------------------------------------------------------------------------------
+    def dump(self) -> Dict[str, Any]:
+        """Settings and journal. Market data and the email key stay out."""
+        kv = {r["key"]: json.loads(r["value"]) for r in self.db.execute("SELECT * FROM kv WHERE key LIKE 'set.%' OR key LIKE 'wait.%'")}
+        return {"schema": 1, "kv": kv, "journal": self.entries()}
+
+    def load_dump(self, d: Dict[str, Any], now: int) -> None:
+        """Replace settings and journal. Risk limits looser than today's still wait a day."""
+        if not isinstance(d, dict) or d.get("schema") != 1:
+            raise Refused("BACKUP_TOO_NEW" if isinstance(d, dict) and (d.get("schema") or 0) > 1 else "NOT_A_BACKUP")
+        kv, journal = d["kv"], d["journal"]
+        for e in journal:
+            _check_entry(e)
+        changes = [(k[4:], v) for k, v in kv.items() if k.startswith("set.") and k[4:] in (*RISK_DEFAULTS, *PLAIN_DEFAULTS)]
+        with self.db:
+            self.db.execute("DELETE FROM journal")
+            self.db.executemany("INSERT INTO journal(id, entry) VALUES(?,?)",
+                                [(e["id"], json.dumps({k: v for k, v in e.items() if k != "id"})) for e in journal])
+        for k, v in changes:
+            if v is not None:
+                self.change(k, v, now)
+
+    def forget_everything(self) -> None:
+        with self.db:
+            for t in ("kv", "journal", "signals", "alerts"):
+                self.db.execute("DELETE FROM " + t)
+
+
+# Trades the owner writes down -----------------------------------------------------------------------
+def _number(e: Dict[str, Any], key: str, positive: bool = True) -> float:
+    v = e.get(key)
+    if not isinstance(v, (int, float)) or isinstance(v, bool) or abs(v) > 1e12 or v != v or (positive and v <= 0):
+        raise Refused("BAD_" + key.upper())
+    return v
+
+
+def _check_entry(e: Dict[str, Any]) -> None:
+    if e.get("kind") not in ("taken", "skipped") or e.get("coin") not in CONTRACTS or e.get("direction") not in (1, -1):
+        raise Refused("BAD_ENTRY")
+    if e["kind"] == "taken":
+        if e.get("money") not in ("paper", "real"):
+            raise Refused("BAD_MONEY")
+        contracts = _number(e, "contracts")
+        if contracts != int(contracts):
+            raise Refused("BAD_CONTRACTS")
+        entry, stop = _number(e, "entry"), _number(e, "stop")
+        if e.get("closed") is None and (entry - e.get("first_stop", stop)) * e["direction"] <= 0:
+            raise Refused("BAD_STOP")
+
+
+def add_entry(desk: Desk, e: Dict[str, Any], now: int, eurusd: Optional[float], equity: Optional[float],
+              blocked: Optional[str]) -> int:
+    """`equity` is the account in dollars, `blocked` the loss limit in force, if any.
+
+    Rules that were broken are written down, not hidden.
+    """
+    e = {k: e.get(k) for k in ("kind", "money", "signal", "coin", "direction", "contracts", "entry", "stop", "emotion", "note", "broke")}
+    _check_entry(e)
+    e["created"] = now
+    if e["kind"] == "skipped":
+        return desk.write(e)
+    e.update(opened=now, first_stop=e["stop"], closed=None, exit=None, fees=None, funding=None, eurusd=eurusd)
+    flags, spec, s = [], CONTRACTS[e["coin"]], desk.settings(now)
+    others = [o for o in open_trades(desk) if o["money"] == e["money"]]
+    if not e["signal"]:
+        flags.append("NO_SIGNAL")
+    if equity:
+        if risk_of(e, spec) > s["risk_per_trade"] * equity * 1.05:
+            flags.append("OVER_RISK")
+        if sum(_notional(o) for o in others + [e]) > s["max_leverage"] * equity * 1.05:
+            flags.append("OVER_LEVERAGE")
+    if any(o["coin"] == e["coin"] and o["direction"] == e["direction"] and (e["entry"] - o["entry"]) * e["direction"] < 0 for o in others):
+        flags.append("AVERAGED_DOWN")
+    if blocked:
+        flags.append("DURING_COOLDOWN")
+    e["flags"] = flags
+    return desk.write(e)
+
+
+def move_stop(desk: Desk, id: int, stop: float) -> None:
+    e = desk.entry(id)
+    if e["kind"] != "taken" or e["closed"]:
+        raise Refused("ALREADY_CLOSED")
+    _number({"stop": stop}, "stop")
+    if (stop - e["stop"]) * e["direction"] < 0 and "WIDENED_STOP" not in e["flags"]:
+        e["flags"].append("WIDENED_STOP")
+    e["stop"] = stop
+    desk.write(e)
+
+
+def close_entry(desk: Desk, id: int, exit: float, fees: float, funding: float, now: int, eurusd: Optional[float],
+                emotion: Optional[str] = None, broke: Optional[str] = None) -> None:
+    """Fees and funding in dollars. Funding is what was paid, so receiving it is negative."""
+    e = desk.entry(id)
+    if e["kind"] != "taken" or e["closed"]:
+        raise Refused("ALREADY_CLOSED")
+    rate = eurusd or e["eurusd"]
+    if not rate:
+        raise Refused("NO_EXCHANGE_RATE")
+    e.update(exit=_number({"exit": exit}, "exit"), fees=_number({"fees": fees}, "fees", False),
+             funding=_number({"funding": funding}, "funding", False), closed=now, eurusd=rate)
+    e["emotion"], e["broke"] = emotion or e.get("emotion"), broke or e.get("broke")
+    desk.write(e)
+    held = desk.settings(now)["equity_eur"]
+    if e["money"] == "real" and held:  # so that the next position is sized from what is left
+        desk.put("set.equity_eur", max(0.01, held + result_eur(e)))
+
+
+def _notional(e: Dict[str, Any]) -> float:
+    return CONTRACTS[e["coin"]].notional(e["entry"], int(e["contracts"]))
+
+
+def risk_of(e: Dict[str, Any], spec: ContractSpec) -> float:
+    """Dollars lost if the stop is hit, before fees."""
+    return max(0.0, -spec.pnl(e["direction"], int(e["contracts"]), e["entry"], e["stop"]))
+
+
+def result_eur(e: Dict[str, Any]) -> Optional[float]:
+    if e["kind"] != "taken" or not e["closed"]:
+        return None
+    gross = CONTRACTS[e["coin"]].pnl(e["direction"], int(e["contracts"]), e["entry"], e["exit"])
+    return (gross - e["fees"] - e["funding"]) / e["eurusd"]
+
+
+def open_trades(desk_or_entries: Any) -> List[Dict[str, Any]]:
+    entries = desk_or_entries.entries() if isinstance(desk_or_entries, Desk) else desk_or_entries
+    return [e for e in entries if e["kind"] == "taken" and not e["closed"]]
+
+
+def open_risks(entries: Sequence[Dict[str, Any]], margins: Dict[str, MarginModel], money: str) -> List[OpenRisk]:
+    out = []
+    for e in open_trades(entries):
+        if e["money"] == money:
+            spec, notional = CONTRACTS[e["coin"]], _notional(e)
+            out.append(OpenRisk(e["coin"], e["direction"], risk_of(e, spec), notional,
+                                margins[e["coin"]].rate(e["direction"]) * notional))
+    return out
+
+
+def loss_guard(entries: Sequence[Dict[str, Any]], start_eur: float, limits: RiskLimits, now: int, money: str,
+               reviewed: Optional[int] = None) -> Tuple[Optional[str], int]:
+    """The loss limit in force on the owner's own trades, and when it ends (0 if it needs a review).
+
+    `start_eur` is the account before the first of these trades. After a review, at `reviewed`, earlier
+    trades stop counting a day later.
+    """
+    done = sorted((e for e in entries if e.get("closed") and e["money"] == money), key=lambda e: e["closed"])
+    if reviewed is not None and now < reviewed + LOOSEN_DELAY:
+        return "REVIEWED", reviewed + LOOSEN_DELAY
+    equity, guard = start_eur, None
+    for e in done:
+        if guard is None and (reviewed is None or e["closed"] > reviewed):
+            guard = LossGuard(limits, equity, e["opened"])
+        equity += result_eur(e)
+        if equity <= 0:
+            return "DRAWDOWN_HALT", 0
+        if guard:
+            guard.update(e["closed"], equity)
+    if guard is None:
+        return None, 0
+    reason = guard.blocked(now)
+    return reason, 0 if guard.halted else guard.until
