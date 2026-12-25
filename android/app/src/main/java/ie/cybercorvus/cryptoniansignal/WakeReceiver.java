@@ -14,6 +14,10 @@ public class WakeReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context c, Intent intent) {
+        String action = intent.getAction();  // our own alarm has none
+        if (action != null && !action.equals(Intent.ACTION_BOOT_COMPLETED) && !action.equals(Intent.ACTION_MY_PACKAGE_REPLACED)) {
+            return;
+        }
         if (Settings.recording(c)) {
             schedule(c);  // first, so that no failure below can end the chain of alarms
             RecorderService.start(c);
