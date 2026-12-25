@@ -23,7 +23,7 @@ LIMITS = {
 
 # How line 7 estimates what luck alone could reach. "published" uses the spread between the attempts, as in the
 # paper. "no edge" assumes that every attempt is worthless and only the length of the test creates a spread.
-LUCK = "published"
+LUCK = "no edge"        # chosen by the owner on 25 December 2026, before any real price was used
 
 
 class Check(NamedTuple):
