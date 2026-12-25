@@ -49,6 +49,13 @@ jobs:
             sleep "$wait"
           done
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/recorder.apk"
+      - name: Sign both with one throwaway key, or Android refuses the update
+        run: |
+          pass=$(openssl rand -hex 16)
+          keytool -genkeypair -keystore "$RUNNER_TEMP/test.jks" -storepass "$pass" -alias test -keyalg RSA -keysize 2048 -dname CN=test
+          signer=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$signer" sign --ks "$RUNNER_TEMP/test.jks" --ks-pass "pass:$pass" recorder.apk
+          "$signer" sign --ks "$RUNNER_TEMP/test.jks" --ks-pass "pass:$pass" --out signals.apk android/app/build/outputs/apk/debug/app-debug.apk
       - name: Let the emulator use hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -73,7 +80,7 @@ jobs:
       - name: Use the app
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          python android/smoke_test.py recorder.apk android/app/build/outputs/apk/debug/app-debug.apk screenshots
+          python android/smoke_test.py recorder.apk signals.apk screenshots
       - uses: actions/upload-artifact@v7
         if: always()
         with:
