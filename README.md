@@ -1,7 +1,7 @@
 # CryptonianSignal
 
-Research tools for two Coinbase-listed futures, `BIP-20DEC30-CDE` (BTC) and `ETP-20DEC30-CDE` (ETH).
-The goal is to find out honestly whether any simple strategy survives its costs. Signals and an
+Research tools for the perpetual-style crypto futures listed on Coinbase Derivatives: BTC, ETH and 21
+smaller coins, from SOL and XRP to ZEC. The goal is to find out honestly whether any simple strategy survives its costs. Signals and an
 Android app come later, and only if something does.
 
 **Status: Phase 1 of 5. No strategy has been tested, so there is no evidence of an edge.**
@@ -14,10 +14,11 @@ Futures can lose more than you expect, and quickly.
 | Part | What it does |
 |---|---|
 | `contracts` `funding` `margin` `costs` | Contract maths, checked against Coinbase's published examples |
-| `risk` | Sizes from the stop distance first. Blocks trades that break the limits |
+| `risk` | Sizes from the stop distance first. Blocks trades that break the limits. All coins in one direction count as one bet |
 | `coinbase` `store` `recorder` `health` `sessions` | Read-only market data, stored in UTC, with gap, bad-tick, stale-feed and contract-change checks |
 | `strategy` `backtest` `causality` | One strategy interface for backtest, paper and live, and a check that no strategy sees the future |
 | `stress` `metrics` `validation` | Gaps, outages, funding spikes, ruin, walk-forward windows, a holdout that opens once, and a count of every variant tried |
+| `universe` | Which coins are liquid enough to test, and what one contract costs |
 | `benchmarks` `regime` `proxy` `rolls` | What a strategy must beat, market conditions, spot-against-futures comparison, and joining dated contracts |
 
 ## Use
@@ -26,11 +27,13 @@ Python 3.9 or newer. There are no other packages to install, except `tzdata` on 
 (`pip install tzdata`).
 
 ```sh
-python -m cryptonian fetch     # download candle history, about 4 minutes the first time
+python -m cryptonian fetch     # download candle history, about 15 minutes the first time, or name coins: fetch BTC ETH
 python -m cryptonian health    # gaps and bad data
 python -m cryptonian proxy     # how far spot differs from the futures
 python -m cryptonian smoke --contract BTC --data NATIVE   # random trades, to check the accounts
 python -m cryptonian size --contract ETH --direction long --entry 2000 --stop 1900 --equity-eur 10000 --eurusd 1.1
+python -m cryptonian universe --eurusd 1.1   # liquidity checks, contract value, smallest account
+python -m cryptonian calibrate # use recorded spreads and margins instead of placeholders
 python -m cryptonian record    # save funding and open interest every minute
 ```
 

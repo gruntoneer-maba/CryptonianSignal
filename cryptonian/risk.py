@@ -10,6 +10,14 @@ from .contracts import ContractSpec
 from .costs import CostModel
 from .margin import MarginModel, liquidation_price
 
+# The sudden gap each coin is assumed capable of. BTC and ETH use the owner's 30% case. Smaller
+# coins have fallen further than that within hours, so they get 50% and therefore less leverage.
+CORE_GAP, OTHER_GAP = 0.30, 0.50
+
+
+def assumed_gap(underlying: str) -> float:
+    return CORE_GAP if underlying in ("BTC", "ETH") else OTHER_GAP
+
 
 @dataclass(frozen=True)
 class RiskLimits:
@@ -84,7 +92,12 @@ def size_position(spec: ContractSpec, direction: int, entry: float, stop: float,
     if by_leverage < 1:
         return Sizing(0, ["LEVERAGE_CAP"])
 
-    n = min(by_risk, by_leverage)
+    allowance = limits.max_drawdown * equity - sum(o.notional * assumed_gap(o.underlying) for o in open_risks)
+    by_gap = _floor(allowance / (spec.notional(entry) * assumed_gap(spec.underlying)))
+    if by_gap < 1:
+        return Sizing(0, ["GAP_ALLOWANCE_USED"])
+
+    n = min(by_risk, by_leverage, by_gap)
     other = sum(o.maintenance for o in open_risks)
     notional = spec.notional(entry, n)
     needed = margin.rate(direction) * notional

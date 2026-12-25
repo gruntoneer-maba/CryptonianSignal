@@ -7,7 +7,7 @@ depth, margin rates and hourly candles. It needs no key and cannot trade.
 ## What it needs
 
 - Any machine that is always on, with Debian or Ubuntu, Python 3.9 or newer and an internet connection.
-- No extra Python packages, at most 200 MB of memory, and roughly 250 MB of disk a year.
+- No extra Python packages, at most 200 MB of memory, and about 2.5 GB of disk a year for all 23 coins.
 - An old ARM box is good enough for recording. The live signal engine in Phase 3 should run on something sturdier.
 
 ## Install

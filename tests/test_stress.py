@@ -1,7 +1,7 @@
 import pytest
 
 from cryptonian.backtest import run
-from cryptonian.costs import CostModel
+from cryptonian.contracts import ContractSpec
 from cryptonian.stress import SpikedFunding, gap_table
 from cryptonian.funding import ConstantFunding
 from cryptonian.bars import HOUR
@@ -37,3 +37,9 @@ def test_funding_spike_costs_both_directions():
     assert f.rate(T0 + HOUR, +1) == (0.001, "SPIKE")
     assert f.rate(T0 + HOUR, -1) == (-0.001, "SPIKE")
     assert f.rate(T0 + 6 * HOUR, +1) == (0.0, "ASSUMED")
+
+
+def test_smaller_coins_are_stressed_with_a_larger_gap():
+    sol = ContractSpec("SLP-20DEC30-CDE", "SOL", 1.0, 0.01)
+    r = run([(market(flat(8), spec=sol), Script({3: go("LONG", stop=950)}))], 10_000.0, force_contracts=1)
+    assert gap_table(r, (0.3,))[0].worst_loss == pytest.approx(0.05)  # 1,000 of notional x 50%

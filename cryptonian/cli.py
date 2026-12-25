@@ -53,15 +53,17 @@ def cmd_fetch(a) -> int:
     jobs = []
     for u in a.coins or CONTRACTS:
         for product, first in ((CONTRACTS[u].product_id, NATIVE_START), (SPOT_PROXY[u], PROXY_START)):
-            last = store.last_candle(product)
-            jobs.append((product, first // HOUR * HOUR if last is None else last - 48 * HOUR))
+            first = first // HOUR * HOUR
+            complete = store.fetched_since(product) is not None and store.last_candle(product) is not None
+            jobs.append((product, first, store.last_candle(product) - 48 * HOUR if complete else first))
     failed = 0
     with ThreadPoolExecutor(4) as pool:  # download side by side, save one at a time
-        waiting = {pool.submit(source.candles, product, start, now): product for product, start in jobs}
+        waiting = {pool.submit(source.candles, product, start, now): (product, first) for product, first, start in jobs}
         for done in as_completed(waiting):
-            product = waiting[done]
+            product, first = waiting[done]
             try:
                 print("%s: %d new candles" % (product, store.save_candles(product, done.result(), now)), flush=True)
+                store.mark_fetched(product, first)
             except DataError as e:
                 failed += 1
                 print("%s: FAILED, %s" % (product, e), flush=True)

@@ -5,6 +5,7 @@ from typing import Any, List, NamedTuple, Sequence, Tuple
 
 from .backtest import Result
 from .margin import Leg, margin_ratio
+from .risk import CORE_GAP, assumed_gap
 
 
 class GapRow(NamedTuple):
@@ -19,6 +20,7 @@ class GapRow(NamedTuple):
 def gap_table(result: Result, gaps: Sequence[float] = (0.10, 0.20, 0.30)) -> List[GapRow]:
     """Hit EVERY hour with an open position with an instant gap, against every position at once.
 
+    `gap` is for BTC and ETH. Smaller coins get five thirds of it, so 30% becomes 50%.
     Stops are assumed useless: they fill at the far side of the gap.
     """
     rows = []
@@ -29,7 +31,7 @@ def gap_table(result: Result, gaps: Sequence[float] = (0.10, 0.20, 0.30)) -> Lis
                 continue
             after, maintenance = equity, 0.0
             for h in held:
-                price = h.mark * (1 - h.direction * gap)
+                price = h.mark * (1 - h.direction * gap * assumed_gap(h.spec.underlying) / CORE_GAP)
                 after += h.spec.pnl(h.direction, h.contracts, h.mark, price)
                 maintenance += Leg(h.spec, h.direction, h.contracts, price, h.margin).maintenance()
             loss = 1 - after / equity

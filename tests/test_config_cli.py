@@ -105,3 +105,19 @@ def test_known_misprints_are_left_out_of_the_proxy_and_show_up_as_gaps(tmp_path)
     m = build_market(store, "BTC", "PROXY", load(None))
     assert bad not in [b.start for b in m.bars] and len(m.bars) == 6
     assert "GAP" in [i.code for i in check_series(m.bars, HOUR)]
+
+
+def test_fetch_gets_the_whole_history_even_after_the_recorder_saved_recent_candles(tmp_path, monkeypatch, capsys):
+    from tests.fakes import FakeCoinbase
+    from cryptonian.coinbase import CoinbasePublic
+    fake = FakeCoinbase(now=cli.PROXY_START + 900 * HOUR)
+    monkeypatch.setattr(cli, "NATIVE_START", cli.PROXY_START)
+    monkeypatch.setattr(cli, "CoinbasePublic", lambda: CoinbasePublic(fake, lambda: fake.now, lambda s: None))
+    monkeypatch.setattr(cli.time, "time", lambda: fake.now)
+    db = tmp_path / "d.sqlite"
+    Store(db).save_candles("BTC-USD", [Bar(cli.PROXY_START + 899 * HOUR, 1, 1, 1, 1, 1)], 0)
+    assert cli.main(["--db", str(db), "fetch", "BTC"]) == 0
+    assert len(Store(db).candles("BTC-USD")) == 900
+    before = len(fake.calls)
+    assert cli.main(["--db", str(db), "fetch", "BTC"]) == 0
+    assert len(fake.calls) - before == 2  # the second run only asks for the last two days

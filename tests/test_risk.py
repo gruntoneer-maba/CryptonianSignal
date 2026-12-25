@@ -1,5 +1,6 @@
 import pytest
 
+from cryptonian.contracts import ContractSpec
 from cryptonian.costs import CostModel
 from cryptonian.margin import MarginModel
 from cryptonian.risk import LossGuard, OpenRisk, RiskLimits, size_position
@@ -132,3 +133,20 @@ def test_a_second_daily_loss_after_the_first_cooldown_is_also_caught():
     g.update(10 * DAY, 9_890)  # nothing asked blocked() in between
     assert g.update(10 * DAY + 3_600, 9_780) == "DAILY_LOSS_LIMIT"
     assert g.blocked(10 * DAY + 7_200) == "DAILY_LOSS_LIMIT"
+
+
+SOL = ContractSpec("SLP-20DEC30-CDE", "SOL", 5.0, 0.01)
+
+
+def test_smaller_coins_get_less_leverage_because_they_gap_further():
+    # A 50% gap may cost at most the 10% drawdown limit, so 2,000 of notional on 10,000: 4 x 500.
+    r = size(spec=SOL, entry=100.0, stop=99.5)
+    assert r.contracts == 4 and r.effective_leverage == pytest.approx(0.20)
+
+
+def test_gap_allowance_is_shared_by_all_open_positions():
+    held = [OpenRisk("BTC", -1, risk=0.0, notional=2_500.0, maintenance=600.0)]  # 30% gap = 750 of 1,000
+    r = size(spec=SOL, entry=100.0, stop=99.5, open_risks=held)
+    assert r.contracts == 1  # 250 left / 50% = 500 of notional
+    held = [OpenRisk("ZEC", -1, risk=0.0, notional=1_900.0, maintenance=900.0)]
+    assert size(spec=SOL, entry=100.0, stop=99.5, open_risks=held).blocks == ["GAP_ALLOWANCE_USED"]

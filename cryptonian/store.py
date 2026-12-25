@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS candles(
 CREATE TABLE IF NOT EXISTS snapshots(%s, PRIMARY KEY(product_id, ts)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS funding(
   product TEXT, funding_time INTEGER, rate REAL, first_seen INTEGER, PRIMARY KEY(product, funding_time)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS fetched(product TEXT PRIMARY KEY, since INTEGER);
 CREATE TABLE IF NOT EXISTS incidents(
   id INTEGER PRIMARY KEY, ts INTEGER, product TEXT, code TEXT, detail TEXT);
 """ % ", ".join(Snapshot._fields)
@@ -55,6 +56,15 @@ class Store:
 
     def last_candle(self, product: str) -> Optional[int]:
         return self.db.execute("SELECT max(start) FROM candles WHERE product=?", (product,)).fetchone()[0]
+
+    def fetched_since(self, product: str) -> Optional[int]:
+        """Start of the full history download, or None if it never finished."""
+        r = self.db.execute("SELECT since FROM fetched WHERE product=?", (product,)).fetchone()
+        return r[0] if r else None
+
+    def mark_fetched(self, product: str, since: int) -> None:
+        with self.db:
+            self.db.execute("INSERT OR REPLACE INTO fetched VALUES(?,?)", (product, since))
 
     def first_candle(self, product: str) -> Optional[int]:
         return self.db.execute("SELECT min(start) FROM candles WHERE product=?", (product,)).fetchone()[0]
