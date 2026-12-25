@@ -6,7 +6,7 @@ This is the public version. It leaves out personal details, and all Coinbase mar
 
 ## Gate status: STOP, conditional pass
 
-The venue and the API appear to match. Account-level fees, margin rates and the leverage limit are not verified, so the gate stays closed for real money. Phase 1 goes ahead as **research and paper trading only**.
+An account check confirmed that the BTC contract is offered, and that it matches the API listing. The standard fee, the ETH terms, the close-out level and negative balance protection are not verified, so the gate stays closed for real money. Phase 1 goes ahead as **research and paper trading only**.
 
 **Labels**
 
@@ -21,7 +21,7 @@ The venue and the API appear to match. Account-level fees, margin rates and the 
 |---|---|---|
 | Legal entity | VERIFIED | Coinbase Financial Services Europe Ltd (CBFSE), CySEC licence 374/19 ([register](https://www.cysec.gov.cy/en-GB/entities/investment-firms/cypriot/84044/)) |
 | Permission to serve Ireland | VERIFIED | Ireland is on CBFSE's cross-border list (same register) |
-| Launch in Ireland | UNVERIFIED | Coinbase [announced 26 European countries](https://www.coinbase.com/blog/futures-contracts-europe), but no list naming Ireland was found |
+| Availability | VERIFIED for the BTC contract by an account check | Coinbase [announced 26 European countries](https://www.coinbase.com/blog/futures-contracts-europe), but no list naming Ireland was found |
 | Products | EXCERPT | Crypto futures listed on Coinbase Derivatives (CDE). No commodity futures or prediction markets for EEA clients ([help](https://help.coinbase.com/en/coinbase/derivatives/us-derivatives-intro)) |
 | Entry conditions | EXCERPT | Coinbase Luxembourg spot account, identity checks, appropriateness and target-market assessments |
 
@@ -41,10 +41,10 @@ The venue and the API appear to match. Account-level fees, margin rates and the 
 
 | Item | Status | Finding |
 |---|---|---|
-| Margin rates for EEA accounts | UNVERIFIED | Intraday and overnight rates differ. Overnight is stricter |
+| Margin rates for EEA accounts | VERIFIED for BTC overnight, UNVERIFIED otherwise | The overnight rate matches the public API. Intraday and overnight rates differ, and overnight is stricter |
 | Liquidation | EXCERPT | Margin ratio is maintenance margin divided by equity. The standard trigger is 100%, but EEA retail clients [may be closed out at 66%](https://help.coinbase.com/en/coinbase/derivatives/us-derivatives-risk-management-and-liquidations) |
 | Negative balance protection | EXCERPT | Stated for EEA retail clients |
-| Fees for EEA accounts | UNVERIFIED | A minimum fee per contract is advertised for the US. It would weigh most on the small ETH contract |
+| Standard fees for EEA accounts | UNVERIFIED | A minimum fee per contract is advertised for the US. It would weigh most on the small ETH contract |
 | Funding formula | EXCERPT | Hourly, 75% current premium and 25% previous rate ([help](https://help.coinbase.com/en/coinbase/derivatives/us-perpetual-futures-overview)) |
 | Funding payment time | UNVERIFIED | Official pages conflict |
 | Funding history | NOT AVAILABLE | The exchange endpoint needs a participant key |
