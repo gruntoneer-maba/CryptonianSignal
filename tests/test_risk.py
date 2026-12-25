@@ -9,6 +9,7 @@ from tests.specs import BTC, ETH
 FREE = CostModel(fee_rate=0, fee_per_contract=0, half_spread_bps=0, slippage_bps=0, stop_slippage_bps=0, liquidation_fee_rate=0)
 M = MarginModel(0.25, 0.30, 0.66)
 L = RiskLimits()
+FULL_GAP = RiskLimits(gap_share=1.0)  # for tests of the other limits, which the gap limit would hide
 DAY = 86_400
 
 
@@ -41,7 +42,7 @@ def test_blocks_when_the_smallest_contract_risks_too_much():
 
 def test_leverage_cap_reduces_size():
     # tight stop would allow 50 contracts (8,000 notional); 0.33x of 10,000 allows 20 (3,200)
-    r = size(stop=1_595.0)
+    r = size(stop=1_595.0, limits=FULL_GAP)
     assert r.contracts == 20
     assert r.effective_leverage <= 0.33
 
@@ -93,14 +94,14 @@ def test_blocks_when_liquidation_is_not_well_beyond_the_stop():
 
 def test_owner_limits_keep_liquidation_far_away_even_with_margin_at_full_notional():
     full = MarginModel(1.0, 1.0, 0.66)
-    r = size(direction=-1, stop=1_605.0, margin=full)
+    r = size(direction=-1, stop=1_605.0, margin=full, limits=FULL_GAP)
     assert r.effective_leverage == pytest.approx(0.32)
     assert r.liquidation > 1_600 * 1.5
 
 
 def test_limits_cannot_be_configured_above_the_hard_caps():
     for bad in (dict(risk_per_trade=0.006), dict(max_leverage=0.5), dict(daily_loss=0.02),
-                dict(weekly_loss=0.05), dict(max_drawdown=0.2), dict(risk_per_trade=0)):
+                dict(weekly_loss=0.05), dict(max_drawdown=0.2), dict(gap_share=1.1), dict(risk_per_trade=0)):
         with pytest.raises(ValueError):
             RiskLimits(**bad)
 
@@ -139,15 +140,21 @@ SOL = ContractSpec("SLP-20DEC30-CDE", "SOL", 5.0, 0.01)
 
 
 def test_smaller_coins_get_less_leverage_because_they_gap_further():
-    # A 50% gap may cost at most the 10% drawdown limit, so 2,000 of notional on 10,000: 4 x 500.
+    # A 50% gap may cost at most 8% at entry, so 1,600 of notional on 10,000: 3 x 500.
     r = size(spec=SOL, entry=100.0, stop=99.5)
-    assert r.contracts == 4 and r.effective_leverage == pytest.approx(0.20)
+    assert r.contracts == 3 and r.effective_leverage == pytest.approx(0.15)
+
+
+def test_a_new_position_leaves_room_for_prices_to_move_before_the_gap_limit():
+    # Open positions grow with the price. Filling the 10% limit at entry would break it an hour later.
+    r = size(spec=SOL, entry=100.0, stop=99.5)
+    assert r.contracts * SOL.notional(100.0) * 0.5 <= 0.8 * 0.10 * 10_000
 
 
 def test_gap_allowance_is_shared_by_all_open_positions():
-    held = [OpenRisk("BTC", -1, risk=0.0, notional=2_500.0, maintenance=600.0)]  # 30% gap = 750 of 1,000
+    held = [OpenRisk("BTC", -1, risk=0.0, notional=1_800.0, maintenance=450.0)]  # 30% gap = 540 of 800
     r = size(spec=SOL, entry=100.0, stop=99.5, open_risks=held)
-    assert r.contracts == 1  # 250 left / 50% = 500 of notional
+    assert r.contracts == 1  # 260 left / 50% = 500 of notional
     held = [OpenRisk("ZEC", -1, risk=0.0, notional=1_900.0, maintenance=900.0)]
     assert size(spec=SOL, entry=100.0, stop=99.5, open_risks=held).blocks == ["GAP_ALLOWANCE_USED"]
 
@@ -155,6 +162,6 @@ def test_gap_allowance_is_shared_by_all_open_positions():
 def test_gold_has_its_own_risk_budget_but_shares_the_leverage_cap():
     gold = ContractSpec("PAU-20DEC30-CDE", "PAXG", 0.1, 0.1)
     held = [OpenRisk("BTC", +1, risk=24.0, notional=2_900.0, maintenance=700.0)]
-    kw = dict(spec=gold, entry=1_000.0, stop=990.0, equity=10_000.0)
+    kw = dict(spec=gold, entry=1_000.0, stop=990.0, equity=10_000.0, limits=FULL_GAP)
     assert size(open_risks=held, **kw).contracts == 4   # 400 of leverage left, not 24 of 25 risk used
     assert size(open_risks=[], **kw).contracts == 25

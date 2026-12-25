@@ -2,6 +2,9 @@
 
 **Status: APPROVED by the owner on 25 December 2026, before any strategy was run. In force.**
 
+Changed by the owner later the same day, still before any real price was used: daily candles were dropped, which
+halves the settings from 48 to 24. On made-up prices, daily settings traded too rarely to be judged.
+
 The point of writing this first is that nobody can move the goalposts after seeing a result. From
 now on, a change here means starting again with a fresh holdout.
 
@@ -40,8 +43,8 @@ list. Good results in smaller coins cannot rescue a rule that fails on BTC and E
 - A (trend), B (breakout with volume, without open interest), C (pullback) and F (volatility squeeze).
 - D needs funding and open interest history that does not exist yet. It waits for recorded data.
 - E is a cost study only.
-- 4h and 1d candles. 1h only for a rule that has already passed on 4h.
-- At most 12 settings for each strategy, so at most **48 variants**. Every one is counted.
+- 4h candles. 1h only for a rule that has already passed on 4h.
+- At most 6 settings for each strategy, so at most **24 variants**. Every one is counted.
 - Longs and shorts are tested and judged separately.
 - Simulated account: $50,000, 0.25% risk for each trade, 0.33x total leverage.
 - All coins in the same direction share **one** 0.25% risk budget, because they tend to fall together. Gold-backed PAXG has its own budget.

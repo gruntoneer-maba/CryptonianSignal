@@ -23,7 +23,6 @@ from .coinbase import CoinbasePublic, DataError
 from .config import build_market, calibrate, costs_for, load, margin_for
 from .contracts import CONTRACTS, SPOT_PROXY
 from .health import check_series
-from .phone import complete_days
 from .proxy import compare
 from .recorder import Recorder, status
 from .bars import resample
@@ -108,7 +107,7 @@ def cmd_import(a) -> int:
         print("NOT IMPORTED: %s is not a readable recording (%s)" % (a.file, e))
         return 1
     for u, spec in CONTRACTS.items():
-        print("%-5s %3d complete days" % (u, complete_days(store, spec.product_id)))
+        print("%-5s %3d complete days" % (u, store.quote_days(spec.product_id)))
     return 0
 
 
@@ -255,6 +254,63 @@ def cmd_rehearse(a) -> int:
     return 1 if liquidated else 0
 
 
+def _phase2_paths(a):
+    home = Path(a.db).parent
+    return {"coins": home / "coin_list.json", "log": home / "experiments.sqlite", "ledger": home / "holdout.json",
+            "report": Path("reports") / "phase2.json"}
+
+
+def cmd_freeze(a) -> int:
+    from .evaluate import Locked, freeze_coins
+    path = Path(a.config)
+    try:
+        frozen = freeze_coins(Store(a.db), _phase2_paths(a)["coins"], json.loads(path.read_text()) if path.exists() else {}, int(time.time()))
+    except Locked as e:
+        print("LOCKED: %s" % e)
+        return 1
+    print("frozen: " + ", ".join(c.name + ("" if c.shorts else " (longs only)") for c in frozen.coins))
+    return 0
+
+
+def cmd_evaluate(a) -> int:
+    from . import evaluate as ev
+    directions = {"both": (1, -1), "long": (1,), "short": (-1,)}[a.directions]
+    if a.data == "MADE-UP":
+        source = ev.MadeUp(a.seed, tuple(a.coins.split(",")), ev.MADE_UP_CALENDAR, trend=a.trend)
+        with tempfile.TemporaryDirectory() as tmp:  # rehearsals never touch the count of real attempts
+            print(ev.render(ev.evaluate(source, Path(tmp) / "log.sqlite", directions=directions, workers=a.workers)))
+        return 0
+    paths = _phase2_paths(a)
+    try:
+        source = ev.Stored(a.db, a.config, ev.load_coins(paths["coins"]).coins)
+    except ev.Locked as e:
+        print("LOCKED: %s" % e)
+        return 1
+    report = ev.evaluate(source, paths["log"], directions=directions, workers=a.workers)
+    paths["report"].parent.mkdir(exist_ok=True)
+    paths["report"].write_text(json.dumps(report, indent=1))
+    paths["report"].with_suffix(".md").write_text(ev.render(report))
+    print(ev.render(report))
+    return 0
+
+
+def cmd_holdout(a) -> int:
+    from . import evaluate as ev
+    from .validation import HoldoutUsed
+    paths = _phase2_paths(a)
+    try:
+        source = ev.Stored(a.db, a.config, ev.load_coins(paths["coins"]).coins)
+        if not paths["report"].exists():
+            raise ev.Locked("run the evaluate command first")
+        check = ev.open_holdout(source, json.loads(paths["report"].read_text()), a.strategy, paths["ledger"])
+    except (ev.Locked, HoldoutUsed) as e:
+        print("LOCKED: %s" % e)
+        return 1
+    print("BACKTEST, holdout, now used up. %s: %s. Needed: %s. %s" % (
+        check["name"], check["found"], check["needed"], "PASS" if check["passed"] else "FAIL"))
+    return 0
+
+
 def _utc(ts: int) -> str:
     return time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(ts))
 
@@ -274,7 +330,10 @@ def main(argv: Optional[List[str]] = None) -> int:
                            ("calibrate", cmd_calibrate, "write recorded spreads and margins to the local settings"),
                            ("size", cmd_size, "work out a position size, or why there is none"),
                            ("smoke", cmd_smoke, "run random trades to check the engine's accounts"),
-                           ("rehearse", cmd_rehearse, "run the Phase 2 strategies on made-up prices")):
+                           ("rehearse", cmd_rehearse, "run the Phase 2 strategies on made-up prices"),
+                           ("freeze", cmd_freeze, "freeze the coin list, once, after 14 days of recorded quotes"),
+                           ("evaluate", cmd_evaluate, "apply the approved pass and fail rules"),
+                           ("holdout", cmd_holdout, "spend the final holdout on one strategy that passed")):
         s = sub.add_parser(name, help=text)
         s.set_defaults(fn=fn)
         if name == "fetch":
@@ -300,7 +359,16 @@ def main(argv: Optional[List[str]] = None) -> int:
             s.add_argument("--days", type=int, default=2_390, help="six test years plus 200 days to warm up")
             s.add_argument("--seeds", type=int, default=4, help="how many made-up histories")
             s.add_argument("--only", choices=("A-trend", "B-breakout", "C-pullback", "F-squeeze"))
+        if name in ("rehearse", "evaluate"):
             s.add_argument("--workers", type=int, default=os.cpu_count() or 1)
+        if name == "evaluate":
+            s.add_argument("--data", choices=("REAL", "MADE-UP"), required=True)
+            s.add_argument("--directions", choices=("both", "long", "short"), default="both", help="one direction counts as more attempts")
+            s.add_argument("--seed", type=int, default=1, help="which made-up history")
+            s.add_argument("--trend", type=float, default=0.0, help="plant an edge in the made-up prices, for example 0.2")
+            s.add_argument("--coins", default="BTC,ETH", help="for made-up prices")
+        if name == "holdout":
+            s.add_argument("--strategy", required=True)
     a = p.parse_args(argv)
     return a.fn(a)
 

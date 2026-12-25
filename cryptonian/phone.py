@@ -18,7 +18,6 @@ import urllib.parse
 import urllib.request
 from typing import Any, Callable, Dict, Optional, Sequence, Tuple
 
-from .bars import DAY, HOUR
 from .coinbase import CoinbasePublic, DataError, server_clock
 from .contracts import CONTRACTS, ContractSpec
 from .health import check_contract, check_live
@@ -26,7 +25,6 @@ from .recorder import Recorder
 from .store import Store
 
 STALLED = 45 * 60      # warn after this long without a quote
-HOURS_NEEDED = 20      # a UTC day is complete when this many of its hours have a quote
 
 
 class Connection:
@@ -85,19 +83,12 @@ class PhoneRecorder(Recorder):
         return saved
 
 
-def complete_days(store: Store, product: str) -> int:
-    """UTC days on which at least 20 of the 24 hours have a two-sided quote."""
-    return store.db.execute(
-        "SELECT count(*) FROM (SELECT 1 FROM snapshots WHERE product_id=? AND spread_bps IS NOT NULL "
-        "GROUP BY ts/? HAVING count(DISTINCT ts/?) >= ?)", (product, DAY, HOUR, HOURS_NEEDED)).fetchone()[0]
-
-
 def summary(store: Store, now: float, specs: Sequence[ContractSpec] = tuple(CONTRACTS.values())) -> Dict[str, Any]:
     last = store.db.execute("SELECT max(t) FROM (SELECT max(ts) t FROM snapshots GROUP BY product_id)").fetchone()[0]
     if last is None:
         return {"last": None, "coins": 0, "days": 0, "stalled": False}
     coins = sum(1 for s in specs if ((store.latest_snapshot(s.product_id) or {}).get("ts") or 0) >= last - 60)
-    return {"last": last, "coins": coins, "days": min(complete_days(store, s.product_id) for s in specs),
+    return {"last": last, "coins": coins, "days": min(store.quote_days(s.product_id) for s in specs),
             "stalled": now - last > STALLED}
 
 

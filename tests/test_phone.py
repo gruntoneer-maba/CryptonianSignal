@@ -57,7 +57,7 @@ def test_a_day_counts_only_when_most_of_its_hours_have_a_quote(tmp_path):
         for h in range(hours):
             fake.now = START + day * DAY + h * HOUR
             rec.tick()
-    assert phone.complete_days(rec.store, BIP) == 2
+    assert rec.store.quote_days(BIP) == 2
 
 
 def test_hours_without_a_two_sided_quote_do_not_count(tmp_path):
@@ -66,7 +66,7 @@ def test_hours_without_a_two_sided_quote_do_not_count(tmp_path):
         fake.now = START + h * HOUR
         rec.tick()
     rec.store.db.execute("UPDATE snapshots SET spread_bps=NULL WHERE ts < ?", (START + 5 * HOUR,))
-    assert phone.complete_days(rec.store, BIP) == 0
+    assert rec.store.quote_days(BIP) == 0
 
 
 def test_summary_reports_the_worst_covered_contract_and_warns_when_stalled(tmp_path):

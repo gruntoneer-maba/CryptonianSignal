@@ -79,6 +79,9 @@ def margin_for(underlying: str, cfg: Dict[str, Any]) -> MarginModel:
     return MarginModel(cfg[underlying]["margin_long"], cfg[underlying]["margin_short"], cfg["close_out_ratio"])
 
 
+PROXY_TICK = 1e-8   # practically none: the cost of today's tick is already in the spread, in proportion
+
+
 def proxy_terms(spec: ContractSpec, costs: CostModel, reference_price: float) -> Tuple[ContractSpec, CostModel]:
     """Turn fixed-dollar costs into a percentage at today's price, for prices from years ago.
 
@@ -89,7 +92,7 @@ def proxy_terms(spec: ContractSpec, costs: CostModel, reference_price: float) ->
     """
     fixed = costs.fee_per_contract / spec.notional(reference_price)
     rounding = 0.5 * spec.tick / reference_price * 10_000
-    return (replace(spec, tick=0.0001),
+    return (replace(spec, tick=PROXY_TICK),
             replace(costs, fee_rate=costs.fee_rate + fixed, fee_per_contract=0.0,
                     half_spread_bps=costs.half_spread_bps + rounding))
 
