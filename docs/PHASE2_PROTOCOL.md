@@ -1,9 +1,9 @@
 # Phase 2 test protocol
 
-**Status: PROPOSED on 25 December 2026, before any strategy was run. Not in force until the owner approves it.**
+**Status: APPROVED by the owner on 25 December 2026, before any strategy was run. In force.**
 
-The point of writing this first is that nobody can move the goalposts after seeing a result. Once
-approved, a change here means starting again with a fresh holdout.
+The point of writing this first is that nobody can move the goalposts after seeing a result. From
+now on, a change here means starting again with a fresh holdout.
 
 ## Data, in time order
 

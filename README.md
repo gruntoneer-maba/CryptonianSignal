@@ -41,7 +41,7 @@ python -m cryptonian record    # save funding and open interest every minute
 Tests: `pip install pytest`, then `python -m pytest`.
 
 - [The recorder, and how to install it](docs/RECORDER.md)
-- [Proposed pass and fail rules for Phase 2](docs/PHASE2_PROTOCOL.md)
+- [Approved pass and fail rules for Phase 2](docs/PHASE2_PROTOCOL.md)
 
 ## Rules the backtester follows
 
