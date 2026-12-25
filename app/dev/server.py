@@ -1,0 +1,116 @@
+"""Run the screens in a desktop browser against the real Python engine, with an imaginary phone.
+
+    npm run build && python dev/server.py          an empty phone
+    npm run build && python dev/server.py --filled made-up prices stored where the recording would be
+
+Nothing is contacted and everything is forgotten when it stops.
+"""
+from __future__ import annotations
+
+import http.server
+import json
+import mimetypes
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+APP = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(APP.parent))
+
+from cryptonian import app, phone  # noqa: E402
+from cryptonian.bars import HOUR  # noqa: E402
+from cryptonian.desk import Desk  # noqa: E402
+from cryptonian.store import Store  # noqa: E402
+
+FOLDER = tempfile.TemporaryDirectory()
+RECORDING, DESK = (str(Path(FOLDER.name) / n) for n in ("market.sqlite", "signals.sqlite"))
+DEVICE = {"recording": True, "last": 0, "coins": 0, "days": 0, "stalled": False, "notifications": True, "background": True, "watchdog": "",
+          "mailTo": "", "mailKey": False, "version": "development", "build": 0, "language": "en"}
+FILE = {}
+
+
+def fill() -> None:
+    from cryptonian.contracts import CONTRACTS
+    from cryptonian.rehearsal import made_up_prices
+    from tests.test_app import quote
+    recording, desk, now = Store(RECORDING), Desk(DESK), int(time.time())
+    end = now // HOUR * HOUR
+    for i, (coin, bars) in enumerate(made_up_prices(tuple(CONTRACTS), 41, 2, start=end - 41 * 24 * HOUR).items()):
+        desk.save_candles(CONTRACTS[coin].product_id, bars, now)
+        for h in range(5 * 24, -1, -1):
+            wave = ((h * 7 + i * 5) % 23 - 9) / 1e6
+            recording.save_snapshot(quote(coin, now - 60 - h * HOUR, bars[-1 - h].close, funding_rate=wave, open_interest=1_000.0 + 3 * h, index_price=bars[-1 - h].close * (1 - 20 * wave)))
+    desk.put("eurusd", {"rate": 1.25, "ts": now})
+    DEVICE.update(last=now - 60, coins=len(CONTRACTS), days=5)
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def reply(self, status: int, kind: str, body: bytes) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self) -> None:
+        path = (APP / "dist" / (self.path.split("?")[0].lstrip("/") or "index.html")).resolve()
+        if not path.is_file() or (APP / "dist") not in path.parents:
+            return self.reply(404, "text/plain", b"not found")
+        self.reply(200, mimetypes.guess_type(path)[0] or "application/octet-stream", path.read_bytes())
+
+    def do_POST(self) -> None:
+        a = json.loads(self.rfile.read(int(self.headers["Content-Length"])) or "{}")
+        answer = getattr(self, "on_" + self.path.rsplit("/", 1)[1], lambda a: {})(a)
+        self.reply(200, "application/json", json.dumps(answer).encode())
+
+    def log_message(self, *a: object) -> None: ...
+
+    def on_call(self, a):
+        return {"json": app.call(RECORDING, DESK, a["view"], a["args"])}
+
+    def on_device(self, a):
+        return DEVICE
+
+    def on_setRecording(self, a):
+        DEVICE["recording"] = a["on"]
+        return {}
+
+    def on_askNotifications(self, a):
+        DEVICE["notifications"] = True
+        return {}
+
+    def on_askBackground(self, a):
+        DEVICE["background"] = True
+        return {}
+
+    def on_setWatchdog(self, a):
+        ok = not a["url"] or phone.watchdog_ok(a["url"])
+        DEVICE["watchdog"] = a["url"] if ok else DEVICE["watchdog"]
+        return {"ok": ok}
+
+    def on_setMail(self, a):
+        DEVICE.update(mailTo=a["to"], mailKey=bool(a["key"]) if "key" in a else DEVICE["mailKey"])
+        return {}
+
+    def on_testMail(self, a):
+        return {"code": "EMAIL_NO_CONNECTION"}
+
+    def on_saveRecording(self, a):
+        return {"saved": True}
+
+    def on_saveFile(self, a):
+        FILE.update(a)
+        return {"saved": True}
+
+    def on_openFile(self, a):
+        return {"data": FILE["data"]} if FILE else {}
+
+
+if __name__ == "__main__":
+    if "--filled" in sys.argv:
+        fill()
+    if "--unready" in sys.argv:
+        DEVICE.update(recording=False, notifications=False, background=False)
+    port = next((int(x) for x in sys.argv[1:] if x.isdigit()), 8765)
+    print("http://127.0.0.1:%d" % port, flush=True)
+    http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()

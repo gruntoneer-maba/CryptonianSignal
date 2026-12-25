@@ -1,0 +1,120 @@
+import "@fontsource-variable/atkinson-hyperlegible-next/index.css";
+import "./style.css";
+import { render } from "preact";
+import { useCallback, useEffect, useErrorBoundary, useState } from "preact/hooks";
+import type { ComponentChildren } from "preact";
+import { ask, native } from "./engine";
+import { problem, setLanguage, t, type Key } from "./i18n";
+import { Mine, type Me } from "./me";
+import { Calculator } from "./screens/Calculator";
+import { About, Help, More, Welcome } from "./screens/Info";
+import { Entry, Journal, Trade } from "./screens/Journal";
+import { Coin, Market } from "./screens/Market";
+import { Performance } from "./screens/Performance";
+import { Settings } from "./screens/Settings";
+import { Signal } from "./screens/Signal";
+import { Strategies } from "./screens/Strategies";
+import { Today } from "./screens/Today";
+import { attempt, back, Button, changed, go, Notice, Toast, useChanged } from "./ui";
+
+const ICONS: Record<string, string> = {
+  today: "M4 11l8-7 8 7v9h-5v-6H9v6H4z", market: "M4 20V4M4 20h16M8 16v-5M12 16V7M16 16v-7", calculator: "M6 3h12v18H6zM9 7h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01",
+  journal: "M6 3h12v18H6zM9 8h6M9 12h6M9 16h3", more: "M5 12h.01M12 12h.01M19 12h.01", strategies: "M5 5h6v6H5zM13 13h6v6h-6zM11 8h5v5", performance: "M4 18l5-6 4 3 7-9",
+  settings: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4", help: "M12 21a9 9 0 100-18 9 9 0 000 18zM9.5 9.5a2.5 2.5 0 114 2c-1 .7-1.5 1.200-1.500 2M12 16.500v.5", back: "M15 5l-7 7 7 7", about: "M12 21a9 9 0 100-18 9 9 0 000 18zM12 11v5M12 8v.01",
+};
+const Icon = ({ name }: { name: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[name]} stroke-width={name === "more" ? 3 : undefined} /></svg>;
+
+const TABS = ["today", "market", "calculator", "journal"], EXTRA = ["strategies", "performance", "settings", "help"];
+const UNDER: Record<string, string> = { signal: "today", coin: "market", trade: "journal", entry: "journal", about: "help" };
+
+function route() {
+  const [path = "", query = ""] = location.hash.replace(/^#\/?/, "").split("?");
+  const [name = "", ...rest] = path.split("/");
+  return { name: name || "today", id: decodeURIComponent(rest.join("/")), query: new URLSearchParams(query), key: location.hash };
+}
+
+function screen(r: ReturnType<typeof route>): [title: string, body: ComponentChildren] {
+  switch (r.name) {
+    case "signal": return [t("signal"), <Signal id={r.id} />];
+    case "market": return [t("market"), <Market />];
+    case "coin": return [r.id, <Coin coin={r.id} />];
+    case "calculator": return [t("calculator"), <Calculator />];
+    case "strategies": return [t("strategies"), <Strategies />];
+    case "journal": return [t("journal"), <Journal />];
+    case "entry": return [t("journal"), <Entry id={r.id} />];
+    case "trade": return [t("add_trade"), <Trade from={r.query} />];
+    case "performance": return [t("performance"), <Performance />];
+    case "settings": return [t("settings"), <Settings />];
+    case "help": return [t("help"), <Help />];
+    case "about": return [t("about"), <About />];
+    case "more": return [t("more"), <More />];
+    default: return [t("today"), <Today />];
+  }
+}
+
+function useMeFromPhone() {
+  const [me, setMe] = useState<Me | null>(null), [error, setError] = useState<string | null>(null);
+  const load = useCallback(() => {
+    Promise.all([native.device(), ask("settings")]).then(([device, s]) => {
+      setLanguage(s.values.language, device.language);
+      setMe({ device, ...s } as Me);
+      setError(null);
+    }, (e) => setError(problem(e)));
+  }, []);
+  useEffect(load, [load]);
+  useChanged(load);
+  useTheme(me?.values.theme ?? "auto");
+  return { me, error, load };
+}
+
+function useTheme(choice: string) {
+  useEffect(() => {
+    const dark = matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => { document.documentElement.dataset.theme = choice === "dark" || (choice === "auto" && dark.matches) ? "dark" : "light"; };
+    apply();
+    dark.addEventListener("change", apply);
+    return () => dark.removeEventListener("change", apply);
+  }, [choice]);
+}
+
+function App() {
+  const { me, error, load } = useMeFromPhone();
+  const [r, setR] = useState(route);
+  useEffect(() => {
+    const move = () => { setR(route()); scrollTo(0, 0); };
+    addEventListener("hashchange", move);
+    return () => removeEventListener("hashchange", move);
+  }, []);
+  if (!me) return error ? <main style={{ paddingTop: "4rem" }}><Notice kind="bad" title={t("crash")} text={error}><Button onClick={load}>{t("retry")}</Button></Notice></main> : null;
+  if (!me.values.welcomed) return <Mine.Provider value={me}><Welcome /></Mine.Provider>;
+  const [title, body] = screen(r), top = TABS.includes(r.name) || r.name === "more";
+  const here = UNDER[r.name] ?? r.name;
+  const link = (k: string, kind: string) => {
+    const on = here === k || (k === "more" && !TABS.includes(here));
+    return <a key={k} class={kind} href={"#/" + k} aria-current={on ? "page" : undefined}><Icon name={k} />{t(k as Key)}</a>;
+  };
+  return (
+    <Mine.Provider value={me}>
+      <div class="frame">
+        {me.values.demo && <div class="made-up" role="note"><p><b>{t("made_up")}.</b> {t("made_up_text")}</p>
+          <button type="button" class="link" onClick={async () => { await attempt(() => ask("change", { key: "demo", value: false })); go("today"); changed(); }}>{t("leave_made_up")}</button></div>}
+        <header class={"top" + (top ? "" : " inner")}>
+          {!top && <button type="button" class="icon" aria-label={t("back")} onClick={back}><Icon name="back" /></button>}
+          <h1>{title}</h1>
+          {r.name !== "help" && <a class="icon" href="#/help" aria-label={t("help")} style={{ color: "inherit" }}><Icon name="help" /></a>}
+        </header>
+        <main key={r.key + me.values.demo + document.documentElement.lang}><Guard>{body}</Guard></main>
+        <nav class="nav" aria-label={t("main_menu")}>{TABS.map((k) => link(k, ""))}{link("more", "narrow")}{EXTRA.map((k) => link(k, "wide"))}</nav>
+        <Toast />
+      </div>
+    </Mine.Provider>
+  );
+}
+
+/** One broken screen must not take the others down. */
+function Guard({ children }: { children: ComponentChildren }) {
+  const [error, reset] = useErrorBoundary();
+  return error ? <Notice kind="bad" title={t("crash")} text={String(error)}><Button onClick={reset}>{t("retry")}</Button></Notice> : <>{children}</>;
+}
+
+render(<App />, document.getElementById("app")!);

@@ -19,3 +19,4 @@ dist/
 local.properties
 *.apk
 *.jks
+node_modules/

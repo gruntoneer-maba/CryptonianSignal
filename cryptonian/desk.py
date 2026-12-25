@@ -90,6 +90,8 @@ class Desk(Store):
         elif key == "strategies_off":
             value = sorted(set(value))
             looser = bool(set(current[key]) - set(value))
+            if looser and set(value) - set(current[key]):  # one goes off now, while another still waits to come on
+                self.put("set." + key, sorted(set(value) | set(current[key])))
         elif key in PLAIN_DEFAULTS:
             if type(value) is not type(PLAIN_DEFAULTS[key]):
                 raise Refused("NOT_A_SETTING")

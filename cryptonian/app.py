@@ -20,7 +20,7 @@ from .live import Live, entry_zone, history, plan, typical_hold
 from .metrics import daily_returns, drawdown, sharpe
 from .regime import MEMORY, latest
 from .risk import assumed_gap, loss_per_contract
-from .scene import MADE_UP, PAPER_USD, REAL, STALE, Scene, made_up, real
+from .scene import PAPER_USD, REAL, STALE, Scene, made_up, real
 from .sessions import in_weekly_closure
 from .store import Store
 from .strategies import GRIDS
@@ -30,8 +30,13 @@ FRAME = 4 * HOUR
 IDEAS = ("A-trend", "B-breakout", "C-pullback", "D-crowded", "E-basis", "F-squeeze")
 
 
-def get_scene(recording: Store, desk: Desk, clock: Optional[float] = None) -> Scene:
+NO_MARKET = ("settings", "change", "backup", "restore", "forget")  # these must answer at once
+
+
+def get_scene(recording: Store, desk: Desk, clock: Optional[float] = None, view: str = "") -> Scene:
     clock = time.time() if clock is None else clock
+    if view in NO_MARKET:
+        return Scene(REAL, int(clock) // HOUR * HOUR, int(clock), None, {}, {}, {})
     return made_up(int(clock // DAY)) if desk.get("set.demo", False) else real(recording, desk, clock)
 
 
@@ -398,11 +403,12 @@ def reviewed(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[
 # Settings -----------------------------------------------------------------------------------------
 def settings(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
     fx = desk.get("eurusd")
-    return {"values": desk.settings(s.clock), "caps": d.CAPS, "coins": list(CONTRACTS), "eurusd": fx, "delay": d.LOOSEN_DELAY}
+    return {"values": desk.settings(s.clock), "caps": d.CAPS, "coins": list(CONTRACTS), "eurusd": fx, "delay": d.LOOSEN_DELAY,
+            "email_problem": desk.get("email_problem")}
 
 
 def change(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
-    desk.change(a["key"], a["value"], int(time.time()) if s.label == MADE_UP else s.clock)
+    desk.change(a["key"], a["value"], s.clock)
     return {}
 
 
@@ -412,7 +418,7 @@ def backup(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[st
 
 def restore(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
     try:
-        desk.load_dump(a["data"], int(time.time()) if s.label == MADE_UP else s.clock)
+        desk.load_dump(a["data"], s.clock)
     except (KeyError, TypeError, AttributeError) as e:
         raise Refused("NOT_A_BACKUP") from e
     return {}
@@ -437,7 +443,7 @@ def call(recording_path: str, desk_path: str, view: str, arguments: str, clock: 
             return json.dumps(check())
         if view not in VIEWS:
             raise Refused("NO_SUCH_VIEW")
-        return json.dumps(VIEWS[view](get_scene(recording, desk, clock), desk, recording, json.loads(arguments or "{}")), allow_nan=False)
+        return json.dumps(VIEWS[view](get_scene(recording, desk, clock, view), desk, recording, json.loads(arguments or "{}")), allow_nan=False)
     except Refused as e:
         return json.dumps({"error": str(e)})
     finally:
