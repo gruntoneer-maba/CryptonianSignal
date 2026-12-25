@@ -1,0 +1,253 @@
+"""Command line. Reads public data and calculates. It has no way to place an order."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import statistics
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+from typing import List, Optional
+
+from .backtest import run
+from .bars import DAY, HOUR
+from .coinbase import CoinbasePublic, DataError
+from .config import build_market, calibrate, costs_for, load, margin_for
+from .contracts import CONTRACTS, SPOT_PROXY
+from .health import check_series
+from .proxy import compare
+from .recorder import Recorder, status
+from .bars import resample
+from .risk import RiskLimits, size_position
+from .store import Store
+from .indicators import atr
+from .strategy import Context, Decision, stand_aside
+
+NATIVE_START = 1_752_710_400   # 2025-07-17, just before the contracts' first candle
+PROXY_START = 1_451_606_400    # 2016-01-01; coins listed later simply start later
+
+
+class CoinFlip:
+    """Not a strategy. Random trades should lose roughly their costs; anything else is a bug."""
+
+    name, timeframe, lookback = "plumbing-coin-flip", 4 * HOUR, 20
+
+    def __init__(self, seed: int):
+        self.seed, self.params = seed, {"seed": seed}
+
+    def decide(self, ctx: Context) -> Decision:
+        h = hashlib.sha256(("%d %s %d" % (self.seed, ctx.underlying, ctx.now)).encode()).digest()
+        if ctx.position:
+            return Decision("EXIT", None, None, "coin flip", "") if h[0] < 32 else stand_aside("coin flip")
+        if len(ctx.bars) < self.lookback or h[0] >= 64:
+            return stand_aside("coin flip")
+        side, last = (1 if h[1] < 128 else -1), ctx.bars[-1].close
+        return Decision("LONG" if side > 0 else "SHORT", last - side * 3 * atr(ctx.bars), None, "coin flip",
+                        "it is random")
+
+
+def cmd_fetch(a) -> int:
+    store, source, now = Store(a.db), CoinbasePublic(), int(time.time())
+    jobs = []
+    for u in a.coins or CONTRACTS:
+        for product, first in ((CONTRACTS[u].product_id, NATIVE_START), (SPOT_PROXY[u], PROXY_START)):
+            first = first // HOUR * HOUR
+            complete = store.fetched_since(product) is not None and store.last_candle(product) is not None
+            jobs.append((product, first, store.last_candle(product) - 48 * HOUR if complete else first))
+    failed = 0
+    with ThreadPoolExecutor(4) as pool:  # download side by side, save one at a time
+        waiting = {pool.submit(source.candles, product, start, now): (product, first) for product, first, start in jobs}
+        for done in as_completed(waiting):
+            product, first = waiting[done]
+            try:
+                print("%s: %d new candles" % (product, store.save_candles(product, done.result(), now)), flush=True)
+                store.mark_fetched(product, first)
+            except DataError as e:
+                failed += 1
+                print("%s: FAILED, %s" % (product, e), flush=True)
+    return 1 if failed else 0
+
+
+def cmd_record(a) -> int:
+    print("recording to %s, stop with Ctrl+C" % a.db, flush=True)
+    try:
+        Recorder(CoinbasePublic(), Store(a.db)).run()
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
+def cmd_status(a) -> int:
+    ok, text = status(Store(a.db), time.time())
+    print(text)
+    return 0 if ok else 1
+
+
+def cmd_health(a) -> int:
+    store = Store(a.db)
+    for u, spec in CONTRACTS.items():
+        try:
+            m = build_market(store, u, "NATIVE", load(a.config))
+        except ValueError:
+            continue
+        for product, bars, closures, ref in ((spec.product_id, m.bars, True, m.reference),
+                                             (SPOT_PROXY[u], m.reference, False, None)):
+            issues = check_series(bars, HOUR, closures, ref)
+            print("\n%s: %d candles" % (product, len(bars)))
+            for code in sorted({i.code for i in issues}):
+                found = [i for i in issues if i.code == code]
+                hours = sum(i.end - i.start for i in found) // HOUR
+                print("  %-20s %5d times, %6d hours, %s" % (code, len(found), hours, "BLOCKS SIGNALS" if found[0].blocking else "information"))
+                for i in sorted(found, key=lambda i: i.start - i.end)[:a.show if found[0].blocking else 0]:
+                    print("      %s for %d h: %s" % (_utc(i.start), (i.end - i.start) // HOUR, i.detail))
+    return 0
+
+
+def cmd_proxy(a) -> int:
+    store = Store(a.db)
+    for u, spec in CONTRACTS.items():
+        try:
+            m = build_market(store, u, "NATIVE", load(a.config))
+        except ValueError:
+            continue
+        native, spot = m.bars, m.reference
+        if not spot:
+            continue
+        for step in (HOUR, 4 * HOUR, DAY):
+            now = int(time.time())
+            r = compare(resample(native, step, now), resample(spot, step, now), step)
+            print("\n%s against its proxy %s, %d-hour candles" % (spec.product_id, SPOT_PROXY[u], step // HOUR))
+            for k, v in r.items():
+                print("  %-28s %.4f" % (k, v))
+    return 0
+
+
+def cmd_universe(a) -> int:
+    from .universe import LIMITS, measure, verdict
+    store, cfg = Store(a.db), load(a.config)
+    print("Checks: " + ", ".join("%s %s" % kv for kv in LIMITS.items()))
+    print("%-5s %9s %8s %7s %9s %9s %6s %9s %9s  %s" % (
+        "coin", "value $", "fees $", "spread", "depth $k", "vol $M/d", "cost", "min 4h", "min 1h", "verdict"))
+    show = lambda v, f: f % v if v is not None else "-"
+    for u in CONTRACTS:
+        s = measure(store, u, cfg)
+        if s is None:
+            print("%-5s no data" % u)
+            continue
+        failed, shorts = verdict(s)
+        print("%-5s %9.2f %8.2f %7s %9s %9s %6s %9s %9s  %s" % (
+            u, s.contract_value, s.round_trip_fee, show(s.spread_bps, "%.1f"),
+            show(s.depth_usd and s.depth_usd / 1e3, "%.0f"), show(s.daily_volume_usd and s.daily_volume_usd / 1e6, "%.1f"),
+            show(s.cost_share_of_risk and 100 * s.cost_share_of_risk, "%.0f%%"),
+            show(s.minimum_equity_4h and s.minimum_equity_4h / a.eurusd, "%.0f"),
+            show(s.minimum_equity_1h and s.minimum_equity_1h / a.eurusd, "%.0f"),
+            "FAIL " + " ".join(failed) if failed else "pass" + ("" if shorts else ", longs only")))
+    print("fees: both sides, at the assumed fee. cost: all costs of a round trip as a share of a 4h stop's loss.")
+    print("min 4h, min 1h: smallest account in EUR that may hold one contract at 0.25% risk and 0.33x leverage.")
+    return 0
+
+
+def cmd_calibrate(a) -> int:
+    found, path = calibrate(Store(a.db)), Path(a.config)
+    mine = json.loads(path.read_text()) if path.exists() else {}
+    for u, values in found.items():
+        mine.setdefault(u, {}).update(values)
+        print("%s: %s" % (u, values))
+    if found:
+        path.write_text(json.dumps(mine, indent=2) + "\n")
+    print("%d coins had enough recorded data" % len(found))
+    return 0
+
+
+def cmd_size(a) -> int:
+    cfg, spec = load(a.config), CONTRACTS[a.contract]
+    side = 1 if a.direction == "long" else -1
+    equity = a.equity_eur * a.eurusd
+    costs, margin = costs_for(a.contract, cfg), margin_for(a.contract, cfg)
+    r = size_position(spec, side, costs.fill(spec, side, a.entry), a.stop, equity, [], costs, margin, RiskLimits(risk_per_trade=a.risk))
+    print("%s %s, entry %s, stop %s" % (spec.product_id, a.direction.upper(), a.entry, a.stop))
+    print("Costs and margin are ASSUMED unless you set your own in config.local.json.")
+    if r.blocks:
+        print("BLOCKED: " + ", ".join(r.blocks))
+        return 1
+    eur = lambda usd: "EUR %.2f" % (usd / a.eurusd)
+    print("Contracts            %d" % r.contracts)
+    print("Loss if stopped      %s, costs included (a gap can make it larger)" % eur(r.loss_if_stopped))
+    print("Notional             %s" % eur(r.notional))
+    print("Effective leverage   %.2fx" % r.effective_leverage)
+    print("Margin needed        %s" % eur(r.margin_needed))
+    print("Liquidation          %s" % ("%.2f" % r.liquidation if r.liquidation else "no price reaches it at this size"))
+    return 0
+
+
+def cmd_smoke(a) -> int:
+    """Random trades through the whole engine, to check the accounts. Says nothing about any strategy."""
+    m = build_market(Store(a.db), a.contract, a.data, load(a.config))
+    print("PLUMBING TEST, not a strategy result. Data: %s, %d candles" % (m.label, len(m.bars)))
+    gross, cost, trades, worst = [], [], 0, 0.0
+    for seed in range(a.seeds):
+        r = run([(m, CoinFlip(seed))], a.equity)
+        gap = abs(r.equity[-1][1] - a.equity - sum(t.net for t in r.trades))
+        worst = max(worst, gap)
+        trades += len(r.trades)
+        gross += [t.gross / (t.contracts * m.spec.notional(t.entry)) * 10_000 for t in r.trades]
+        cost += [(t.fees - t.funding) / (t.contracts * m.spec.notional(t.entry)) * 10_000 for t in r.trades]
+        if r.liquidations:
+            print("  seed %d: %d LIQUIDATIONS" % (seed, r.liquidations))
+        if r.halted:
+            print("  seed %d: stopped by the 10%% drawdown limit on %s after %d trades" % (seed, _utc(r.halted), len(r.trades)))
+    print("  %d random trades over %d runs" % (trades, a.seeds))
+    if len(gross) > 1:
+        error = statistics.stdev(gross) / len(gross) ** 0.5
+        print("  average before fees and funding: %.1f bps, give or take %.1f" % (statistics.fmean(gross), 2 * error))
+        print("  average fees and funding: %.1f bps" % statistics.fmean(cost))
+    ok = worst < 1e-6 * a.equity
+    print("  accounts reconcile to within $%.8f" % worst if ok else "  ACCOUNTS DO NOT RECONCILE: off by $%.6f" % worst)
+    return 0 if ok else 1
+
+
+def _utc(ts: int) -> str:
+    return time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(ts))
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    p = argparse.ArgumentParser(prog="cryptonian", description=__doc__)
+    p.add_argument("--db", default="data/market.sqlite")
+    p.add_argument("--config", default="config.local.json")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    for name, fn, text in (("fetch", cmd_fetch, "download candle history"),
+                           ("record", cmd_record, "record funding, open interest, spread and depth every minute"),
+                           ("status", cmd_status, "is the recorder alive? exits with 1 if not"),
+                           ("health", cmd_health, "report gaps and bad data"),
+                           ("proxy", cmd_proxy, "measure how far spot differs from the futures"),
+                           ("universe", cmd_universe, "which coins are liquid enough, and what one contract costs"),
+                           ("calibrate", cmd_calibrate, "write recorded spreads and margins to the local settings"),
+                           ("size", cmd_size, "work out a position size, or why there is none"),
+                           ("smoke", cmd_smoke, "run random trades to check the engine's accounts")):
+        s = sub.add_parser(name, help=text)
+        s.set_defaults(fn=fn)
+        if name == "fetch":
+            s.add_argument("coins", nargs="*", metavar="COIN", help="for example BTC ETH; default all")
+        if name == "universe":
+            s.add_argument("--eurusd", type=float, required=True)
+        if name == "health":
+            s.add_argument("--show", type=int, default=3)
+        if name in ("size", "smoke"):
+            s.add_argument("--contract", choices=sorted(CONTRACTS), required=True)
+        if name == "size":
+            s.add_argument("--direction", choices=("long", "short"), required=True)
+            for f in ("--entry", "--stop", "--equity-eur", "--eurusd"):
+                s.add_argument(f, type=float, required=True)
+            s.add_argument("--risk", type=float, default=RiskLimits().risk_per_trade)
+        if name == "smoke":
+            s.add_argument("--data", choices=("NATIVE", "PROXY"), required=True)
+            s.add_argument("--equity", type=float, default=50_000.0)
+            s.add_argument("--seeds", type=int, default=20)
+    a = p.parse_args(argv)
+    return a.fn(a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

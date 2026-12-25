@@ -1,0 +1,5 @@
+{
+  "BTC": { "fee_rate": 0.0005, "fee_per_contract": 0.12, "margin_long": 0.25, "margin_short": 0.30 },
+  "ETH": { "fee_rate": 0.0005, "fee_per_contract": 0.12, "margin_long": 0.30, "margin_short": 0.35 },
+  "close_out_ratio": 0.66
+}

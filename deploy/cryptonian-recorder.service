@@ -1,0 +1,20 @@
+[Unit]
+Description=CryptonianSignal recorder (public market data only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=cryptonian
+WorkingDirectory=/opt/cryptonian
+ExecStart=/usr/bin/python3 -m cryptonian --db /var/lib/cryptonian/market.sqlite record
+Restart=always
+RestartSec=10
+StateDirectory=cryptonian
+MemoryMax=200M
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
