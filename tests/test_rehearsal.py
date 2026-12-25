@@ -26,11 +26,11 @@ def test_made_up_prices_have_no_drift():
 
 def test_rehearsal_reports_every_requested_setting():
     rows = rehearse(["B-breakout"], days=230, seeds=[1])
-    assert len(rows) == 12 and all(r["liquidations"] == 0 for r in rows)
+    assert len(rows) == 6 and all(r["liquidations"] == 0 for r in rows)
     assert sum(r["longs"] + r["shorts"] for r in rows) == sum(r["trades"] for r in rows) > 0
 
 
 def test_the_command_says_that_the_prices_are_made_up(capsys):
     assert main(["rehearse", "--days", "210", "--seeds", "1", "--only", "B-breakout", "--workers", "1"]) == 0
     out = capsys.readouterr().out
-    assert "MADE-UP PRICES" in out and out.count("B-breakout") == 12
+    assert "MADE-UP PRICES" in out and out.count("B-breakout") == 6

@@ -231,7 +231,7 @@ def test_a_hole_in_the_history_means_no_signal_and_no_position():
 @lru_cache(maxsize=None)
 def small_moves(timeframe):
     """Tiny moves around 1,000, so that turning the market upside down barely changes percentages."""
-    big = made_up_prices(["BTC"], days=250 if timeframe == H4 else 1_200, seed=5)["BTC"]
+    big = made_up_prices(["BTC"], days=250, seed=5)["BTC"]
     base = big[0].open
     return [Bar(b.start, *(1_000 + (p / base - 1) / 100 for p in b[1:5]), b.volume) for b in resample(big, timeframe, now=1 << 60)]
 
@@ -283,18 +283,18 @@ def test_the_settings_are_frozen():
     """Changing anything here after a run on real prices means a fresh holdout. See the protocol."""
     import cryptonian.strategies as s
     assert GRIDS == {
-        "A-trend": {"timeframe": (H4, DAY), "slow": (50, 100, 200), "stop_atr": (2.0, 3.0)},
-        "B-breakout": {"timeframe": (H4, DAY), "channel": (20, 40, 80), "volume": (1.5, 2.0)},
-        "C-pullback": {"timeframe": (H4, DAY), "trend": (50, 100, 200), "depth": (1.5, 2.5)},
-        "F-squeeze": {"timeframe": (H4, DAY), "window": (10, 20, 40), "share": (0.1, 0.25)},
+        "A-trend": {"timeframe": (H4,), "slow": (50, 100, 200), "stop_atr": (2.0, 3.0)},
+        "B-breakout": {"timeframe": (H4,), "channel": (20, 40, 80), "volume": (1.5, 2.0)},
+        "C-pullback": {"timeframe": (H4,), "trend": (50, 100, 200), "depth": (1.5, 2.5)},
+        "F-squeeze": {"timeframe": (H4,), "window": (10, 20, 40), "share": (0.1, 0.25)},
     }
     assert (s.ATR_WINDOW, s.FAST_SHARE, s.TRAIL_ATR, s.VOLUME_DAYS) == (20, 5, 3.0, 20)
     assert (s.SWING, s.SLOPE, s.PULLBACK_STOP, s.PULLBACK_TARGET, s.WIDTHS) == (20, 10, 2.0, 4.0, 120)
 
 
-def test_there_are_twelve_settings_each_and_48_in_total():
-    assert [len(list(variants(n))) for n in sorted(GRIDS)] == [12] * 4
-    assert len({(s.name, tuple(s.params.items())) for s in ALL}) == 48
+def test_there_are_six_settings_each_and_24_in_total():
+    assert [len(list(variants(n))) for n in sorted(GRIDS)] == [6] * 4
+    assert len({(s.name, tuple(s.params.items())) for s in ALL}) == 24
 
 
 @pytest.mark.parametrize("name", sorted(GRIDS))

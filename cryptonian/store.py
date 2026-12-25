@@ -97,6 +97,12 @@ class Store:
         return [r[0] for r in self.db.execute(
             "SELECT %s FROM snapshots WHERE product_id=? AND %s IS NOT NULL ORDER BY ts" % (column, column), (product,))]
 
+    def quote_days(self, product: str, hours: int = 20) -> int:
+        """Days (UTC) on which a spread was recorded in at least `hours` different hours."""
+        return self.db.execute("SELECT count(*) FROM (SELECT CAST(ts AS INTEGER) / 86400 AS day FROM snapshots WHERE product_id=? "
+                               "AND spread_bps IS NOT NULL GROUP BY day HAVING count(DISTINCT CAST(ts AS INTEGER) / 3600) >= ?)",
+                               (product, hours)).fetchone()[0]
+
     def log(self, ts: int, product: str, code: str, detail: str) -> None:
         with self.db:
             self._incident(ts, product, code, detail)

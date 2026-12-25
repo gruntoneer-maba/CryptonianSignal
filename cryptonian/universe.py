@@ -82,7 +82,7 @@ def measure(store: Store, underlying: str, cfg: Dict[str, Any], limits: RiskLimi
     def smallest(hours: int) -> Optional[float]:
         loss = stop_loss(hours)
         return max((loss + fee + friction) / limits.risk_per_trade, value / limits.max_leverage,
-                   value * assumed_gap(underlying) / limits.max_drawdown) if loss else None
+                   value * assumed_gap(underlying) / (limits.gap_share * limits.max_drawdown)) if loss else None
 
     four = stop_loss(4)
     return CoinStats(underlying, value, spread, depth, volume, (fee + friction) / four if four else None, years,

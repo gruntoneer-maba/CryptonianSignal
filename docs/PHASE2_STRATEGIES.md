@@ -9,7 +9,7 @@ These are old, public ideas. The honest starting assumption is that none of them
 
 ## What all four share
 
-- A decision uses closed 4h or 1d candles only, and fills at the next open or not at all.
+- A decision uses closed 4h candles only, and fills at the next open or not at all.
 - Shorts follow the long rule turned upside down. One set of settings serves both directions and every coin.
 - The strategy proposes a direction and a stop. The risk engine sets the size from the stop distance, so
   a wilder market gives a smaller position. The strategy cannot ask for more leverage.
@@ -76,12 +76,11 @@ D waits for recorded funding and open interest. E is a cost study and has no sig
 
 ## Count of attempts
 
-Three values, times two values, times two candle lengths, is 12 settings for each strategy and **48** in
-total. All 48 count when luck is taken into account, whether or not they are ever chosen.
+Three values times two values is 6 settings for each strategy and **24** in total. All 24 count when luck is taken into account, whether or not they are ever chosen.
 
 ## Dress rehearsal on made-up prices
 
-`python -m cryptonian rehearse` runs all 48 settings on random prices that contain no edge: BTC and ETH, four
+`python -m cryptonian rehearse` runs all 24 settings on random prices that contain no edge: BTC and ETH, four
 made-up histories, each with six test years. **It says nothing about profit on real markets.** It checks the program, and
 whether a setting trades often enough to be judged.
 
@@ -94,25 +93,18 @@ whether a setting trades often enough to be judged.
 - Averaged over all settings, trades lost about their costs, as they should. No run was liquidated.
 - On 4h candles, fees and funding cost about 0.05 of the amount risked on each trade. The approved rules demand
   at least 0.10 after costs, so a 4h strategy needs about 0.15 before them.
-- **Daily candles are mostly a wasted attempt.** On two coins they trade too rarely to pass, yet each one still raises
-  the bar for the others. Real markets trend more than random prices, so the counts can differ.
+- **Daily candles were dropped for this reason.** On two coins they trade too rarely to pass, yet each setting
+  would still have raised the bar for the others.
 
 ## Limits of this test
 
-- **Daily candles need 195 days to warm up.** The futures have existed only since July 2025, and spot prices may
-  not be joined to them. So the confirmation stage sees only about five months of daily signals.
 - **Volume in B is spot volume** before July 2025. It can behave differently from futures volume.
 - **All coins in one direction share one risk budget**, so the first signal often blocks the others until its
   stop has moved up. More coins therefore add fewer trades than it seems.
-- **XRP has a hole of about two and a half years.** The test program must start XRP after the hole, so that no
-  trade is carried across it.
+- **XRP has a hole of about two and a half years.** XRP starts after the hole, so that no trade is carried
+  across it.
 
-## Still to be fixed before the first real run
+## How the rules are applied
 
-The test rules leave these open. They will be written down here before any real price is used.
-
-1. The score that picks a setting in each three-year training window.
-2. Which coin comes first when several signal in the same hour. The proposal is the order of the frozen list, by
-   traded volume.
-3. How longs and shorts are judged separately. The proposal is to pick settings on both together. If only one
-   direction is then kept, that counts as a further attempt.
+[How the approved rules are applied](PHASE2_EVALUATION.md) settles how settings are picked, which coin goes first, and how
+longs and shorts are judged.

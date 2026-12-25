@@ -34,11 +34,12 @@ class RiskLimits:
     max_drawdown: float = 0.10
     margin_stress: float = 1.5            # liquidation must stay safe if margin rates rise this much
     liquidation_distance: float = 2.0     # liquidation at least this many stop distances away
+    gap_share: float = 0.8                # fill only this much of the gap limit, as open positions grow with the price
     daily_cooldown: int = DAY
     weekly_cooldown: int = 7 * DAY
 
     _CAPS = {"risk_per_trade": 0.005, "max_leverage": 0.33, "daily_loss": 0.01,
-             "weekly_loss": 0.03, "max_drawdown": 0.10}
+             "weekly_loss": 0.03, "max_drawdown": 0.10, "gap_share": 1.0}
 
     def __post_init__(self):
         for name, cap in self._CAPS.items():
@@ -98,7 +99,7 @@ def size_position(spec: ContractSpec, direction: int, entry: float, stop: float,
     if by_leverage < 1:
         return Sizing(0, ["LEVERAGE_CAP"])
 
-    allowance = limits.max_drawdown * equity - sum(o.notional * assumed_gap(o.underlying) for o in open_risks)
+    allowance = limits.gap_share * limits.max_drawdown * equity - sum(o.notional * assumed_gap(o.underlying) for o in open_risks)
     by_gap = _floor(allowance / (spec.notional(entry) * assumed_gap(spec.underlying)))
     if by_gap < 1:
         return Sizing(0, ["GAP_ALLOWANCE_USED"])

@@ -27,12 +27,13 @@ PULLBACK_TARGET = 4.0   # C: in average ranges
 WIDTHS = 120            # F: earlier range widths to compare with
 MAX_HOLE = 2 * DAY      # a longer break makes averages meaningless
 
+# Daily candles were dropped by the owner before any real price was used: they trade too rarely to be judged.
 # Neighbouring settings sit next to each other, which validation.neighbour_share relies on.
 GRIDS: Dict[str, Dict[str, Tuple[Any, ...]]] = {
-    "A-trend": {"timeframe": (4 * HOUR, DAY), "slow": (50, 100, 200), "stop_atr": (2.0, 3.0)},
-    "B-breakout": {"timeframe": (4 * HOUR, DAY), "channel": (20, 40, 80), "volume": (1.5, 2.0)},
-    "C-pullback": {"timeframe": (4 * HOUR, DAY), "trend": (50, 100, 200), "depth": (1.5, 2.5)},
-    "F-squeeze": {"timeframe": (4 * HOUR, DAY), "window": (10, 20, 40), "share": (0.1, 0.25)},
+    "A-trend": {"timeframe": (4 * HOUR,), "slow": (50, 100, 200), "stop_atr": (2.0, 3.0)},
+    "B-breakout": {"timeframe": (4 * HOUR,), "channel": (20, 40, 80), "volume": (1.5, 2.0)},
+    "C-pullback": {"timeframe": (4 * HOUR,), "trend": (50, 100, 200), "depth": (1.5, 2.5)},
+    "F-squeeze": {"timeframe": (4 * HOUR,), "window": (10, 20, 40), "share": (0.1, 0.25)},
 }
 
 
@@ -218,11 +219,15 @@ class Squeeze(_Rule):
 _RULES = {r.name: r for r in (Trend, Breakout, Pullback, Squeeze)}
 
 
+def build(name: str, params: Dict[str, Any]) -> _Rule:
+    return _RULES[name](**params)
+
+
 def variants(name: str) -> Iterator[_Rule]:
     """Every setting of one strategy, in a fixed order."""
     grid = GRIDS[name]
     for values in product(*grid.values()):
-        yield _RULES[name](**dict(zip(grid, values)))
+        yield build(name, dict(zip(grid, values)))
 
 
 def _average(bars: Sequence[Bar], n: int) -> float:
