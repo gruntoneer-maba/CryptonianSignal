@@ -189,7 +189,7 @@ def run(apk):
     wait("English", lambda: "Recording" in screen())
     shell("input swipe 500 700 500 1700 200")
     tap("Stop recording")
-    wait("asks before stopping", lambda: "Keep recording" in screen())
+    wait("asks before stopping", lambda: "KEEP RECORDING" in screen())  # Android writes dialog buttons in capitals
     shot("7-stop")
     tap("Stop recording")
     wait("stops", lambda: "ServiceRecord" not in shell("dumpsys activity services " + APP))
