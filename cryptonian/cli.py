@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import statistics
 import sys
 import time
@@ -208,6 +209,26 @@ def cmd_smoke(a) -> int:
     return 0 if ok else 1
 
 
+def cmd_rehearse(a) -> int:
+    """All Phase 2 settings on made-up prices: do they run, and do they trade often enough?"""
+    from .rehearsal import ENOUGH, rehearse
+    from .strategies import GRIDS
+    rows = rehearse([a.only] if a.only else sorted(GRIDS), a.days, range(1, a.seeds + 1), a.workers)
+    print("MADE-UP PRICES without any edge, BTC and ETH only. This says nothing about real profits.")
+    print("enough: runs with at least %d trades and %d in each direction, as the approved rules need" % ENOUGH)
+    print("%-11s %3s %-26s %7s %7s %7s %7s %8s %8s" % ("strategy", "h", "settings", "trades", "longs", "shorts", "enough", "before", "after"))
+    for r in rows:
+        n, p = r["runs"], dict(r["params"])
+        hours = p.pop("timeframe") // HOUR
+        print("%-11s %3d %-26s %7.0f %7.0f %7.0f %7s %+7.2fR %+7.2fR" % (
+            r["name"], hours, " ".join("%s=%s" % kv for kv in p.items()), r["trades"] / n, r["longs"] / n, r["shorts"] / n,
+            "%d/%d" % (r["enough"], n), r["gross_r"] / max(1, r["trades"]), r["net_r"] / max(1, r["trades"])))
+    print("before and after: average result of a trade before and after fees and funding, in units of the planned loss.")
+    liquidated = sum(r["liquidations"] for r in rows)
+    print("%d simulated liquidations" % liquidated)
+    return 1 if liquidated else 0
+
+
 def _utc(ts: int) -> str:
     return time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(ts))
 
@@ -225,7 +246,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                            ("universe", cmd_universe, "which coins are liquid enough, and what one contract costs"),
                            ("calibrate", cmd_calibrate, "write recorded spreads and margins to the local settings"),
                            ("size", cmd_size, "work out a position size, or why there is none"),
-                           ("smoke", cmd_smoke, "run random trades to check the engine's accounts")):
+                           ("smoke", cmd_smoke, "run random trades to check the engine's accounts"),
+                           ("rehearse", cmd_rehearse, "run the Phase 2 strategies on made-up prices")):
         s = sub.add_parser(name, help=text)
         s.set_defaults(fn=fn)
         if name == "fetch":
@@ -245,6 +267,11 @@ def main(argv: Optional[List[str]] = None) -> int:
             s.add_argument("--data", choices=("NATIVE", "PROXY"), required=True)
             s.add_argument("--equity", type=float, default=50_000.0)
             s.add_argument("--seeds", type=int, default=20)
+        if name == "rehearse":
+            s.add_argument("--days", type=int, default=2_390, help="six test years plus 200 days to warm up")
+            s.add_argument("--seeds", type=int, default=4, help="how many made-up histories")
+            s.add_argument("--only", choices=("A-trend", "B-breakout", "C-pullback", "F-squeeze"))
+            s.add_argument("--workers", type=int, default=os.cpu_count() or 1)
     a = p.parse_args(argv)
     return a.fn(a)
 
