@@ -104,15 +104,10 @@ whether a setting trades often enough to be judged.
 - **Volume in B is spot volume** before July 2025. It can behave differently from futures volume.
 - **All coins in one direction share one risk budget**, so the first signal often blocks the others until its
   stop has moved up. More coins therefore add fewer trades than it seems.
-- **XRP has a hole of about two and a half years.** The test program must start XRP after the hole, so that no
-  trade is carried across it.
+- **XRP has a hole of about two and a half years.** XRP starts after the hole, so that no trade is carried
+  across it.
 
-## Still to be fixed before the first real run
+## How the rules are applied
 
-The test rules leave these open. They will be written down here before any real price is used.
-
-1. The score that picks a setting in each three-year training window.
-2. Which coin comes first when several signal in the same hour. The proposal is the order of the frozen list, by
-   traded volume.
-3. How longs and shorts are judged separately. The proposal is to pick settings on both together. If only one
-   direction is then kept, that counts as a further attempt.
+[How the approved rules are applied](PHASE2_EVALUATION.md) settles how settings are picked, which coin goes first, and how
+longs and shorts are judged.

@@ -7,7 +7,7 @@ from __future__ import annotations
 from typing import List, Sequence
 
 from .bars import Bar
-from .indicators import atr
+from .indicators import sma, true_ranges
 
 EFFICIENCY_WINDOW = 30      # candles
 TREND_EFFICIENCY = 0.3      # net move divided by the total path walked
@@ -20,9 +20,10 @@ MEMORY = HISTORY + ATR_WINDOW + 1   # candles after which older ones no longer m
 def classify(bars: Sequence[Bar], only_last: bool = False) -> List[str]:
     """One label per candle, each using only that candle and earlier ones."""
     vol: List[float] = []
+    ranges = true_ranges(bars)      # ranges[i - 1] belongs to candle i
     labels: List[str] = []
     for i, b in enumerate(bars):
-        vol.append(atr(bars[i - ATR_WINDOW:i + 1]) / b.close if i >= ATR_WINDOW else -1.0)
+        vol.append(sma(ranges[i - ATR_WINDOW:i]) / b.close if i >= ATR_WINDOW else -1.0)
         if only_last and i < len(bars) - 1:
             continue
         past = [v for v in vol[max(0, i - HISTORY):i] if v >= 0]

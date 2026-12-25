@@ -21,33 +21,40 @@ from .funding import ConstantFunding
 from .strategies import variants
 
 START = 1_514_764_800                     # 2018-01-01, only so that the dates look sensible
-FIRST_PRICE = {"BTC": 50_000.0}           # round numbers, not quotes
+FIRST_PRICE = {"BTC": 50_000.0, "ETH": 2_000.0}  # round numbers, not quotes
 DAILY_MOVE = {"BTC": 0.035}               # typical daily move, guessed
 ENOUGH = (100, 40)                        # approved rule 6: trades in total, and in each direction
 STEPS = 30                                # price steps inside each hour; few steps would let stops fill too kindly
 
 
-def made_up_prices(coins: Sequence[str], days: int, seed: int) -> Dict[str, List[Bar]]:
-    """Hourly candles from a random walk. Coins move together, and calm and wild spells alternate."""
+def made_up_prices(coins: Sequence[str], days: int, seed: int, start: int = START, trend: float = 0.0) -> Dict[str, List[Bar]]:
+    """Hourly candles from a random walk. Coins move together, and calm and wild spells alternate.
+
+    `trend` plants an edge on purpose, to prove that a real one would be found: each day the price drifts
+    by that share of a typical daily move, in a direction that flips every 20 days or so.
+    """
     rnd = random.Random(seed)
     out: Dict[str, List[Bar]] = {c: [] for c in coins}
-    price = {c: FIRST_PRICE.get(c, 2_000.0) for c in coins}
+    price = {c: FIRST_PRICE.get(c, 500.0 / CONTRACTS[c].size) for c in coins}  # one contract is worth about 500 dollars
     step = {c: DAILY_MOVE.get(c, 0.05) / math.sqrt(24 * STEPS) for c in coins}
-    mood = 0.0
+    mood, tide = 0.0, 1
     for h in range(days * 24):
         mood = 0.995 * mood + rnd.gauss(0, 0.05)
         wild = math.exp(mood - 0.25)
+        if trend and rnd.random() < 1 / (20 * 24):
+            tide = -tide
+        pull = trend * tide / math.sqrt(24 * STEPS)
         path = {c: [price[c]] for c in coins}
         for _ in range(STEPS):
             shared = rnd.gauss(0, 1)
             for c in coins:
                 s = step[c] * wild
-                move = s * (0.9 * shared + math.sqrt(1 - 0.81) * rnd.gauss(0, 1))
+                move = s * (0.9 * shared + math.sqrt(1 - 0.81) * rnd.gauss(0, 1) + pull)
                 path[c].append(path[c][-1] * math.exp(move - s * s / 2))
         for c in coins:
             p = path[c]
             volume = 100 * wild * (1 + abs(p[-1] / p[0] - 1) / step[c]) * math.exp(rnd.gauss(0, 0.4))
-            out[c].append(Bar(START + h * HOUR, p[0], max(p), min(p), p[-1], volume))
+            out[c].append(Bar(start + h * HOUR, p[0], max(p), min(p), p[-1], volume))
             price[c] = p[-1]
     return out
 

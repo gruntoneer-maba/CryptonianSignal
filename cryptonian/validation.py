@@ -97,14 +97,17 @@ def deflated_sharpe(daily_sharpe: float, observations: int, skew: float, kurtosi
     return z.cdf((daily_sharpe - luck) * math.sqrt(observations - 1) / spread)
 
 
+def neighbours(grid: Mapping[str, Sequence[Any]], chosen: Tuple) -> List[Tuple]:
+    """The settings one step away from `chosen` on a single axis."""
+    near = []
+    for i, axis in enumerate(grid.values()):
+        at = list(axis).index(chosen[i])
+        near += [chosen[:i] + (axis[j],) + chosen[i + 1:] for j in (at - 1, at + 1) if 0 <= j < len(axis)]
+    return near
+
+
 def neighbour_share(scores: Mapping[Tuple, float], grid: Mapping[str, Sequence[Any]], chosen: Tuple,
                     threshold: float = 0.0) -> float:
-    """Share of the settings one step away from `chosen` that also score above `threshold`."""
-    axes = list(grid.values())
-    near = []
-    for i, axis in enumerate(axes):
-        at = list(axis).index(chosen[i])
-        for j in (at - 1, at + 1):
-            if 0 <= j < len(axis):
-                near.append(scores[chosen[:i] + (axis[j],) + chosen[i + 1:]])
+    """Share of the neighbours of `chosen` that also score above `threshold`."""
+    near = [scores[k] for k in neighbours(grid, chosen)]
     return sum(s > threshold for s in near) / len(near) if near else 0.0

@@ -88,6 +88,14 @@ def test_old_proxy_prices_carry_todays_costs_in_proportion():
     assert costs.fill(spec, +1, 500.0) == pytest.approx(500 * 1.00035, abs=1e-3)
 
 
+@pytest.mark.parametrize("coin,then,now", [("PEPE", 0.001, 0.004), ("XLM", 0.05, 0.12), ("DOGE", 0.05, 0.05)])
+def test_cheap_coins_are_not_charged_for_a_tick_that_is_too_coarse(coin, then, now):
+    # A proxy tick of 0.0001 would be 10% of the price of 1,000 PEPE, and is paid on every fill.
+    spec, costs = proxy_terms(CONTRACTS[coin], costs_for(coin, load(None)), reference_price=now)
+    expected = (costs.half_spread_bps + costs.slippage_bps) / 10_000
+    assert costs.fill(spec, +1, then) / then - 1 == pytest.approx(expected, rel=0.02)
+
+
 def test_proxy_market_uses_the_latest_contract_price_as_reference(tmp_path):
     store = Store(tmp_path / "d.sqlite")
     store.save_candles("BTC-USD", [Bar(T0 + i * HOUR, 500, 500, 500, 500, 1) for i in range(5)], 0)

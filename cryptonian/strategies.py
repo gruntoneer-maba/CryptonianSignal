@@ -218,11 +218,15 @@ class Squeeze(_Rule):
 _RULES = {r.name: r for r in (Trend, Breakout, Pullback, Squeeze)}
 
 
+def build(name: str, params: Dict[str, Any]) -> _Rule:
+    return _RULES[name](**params)
+
+
 def variants(name: str) -> Iterator[_Rule]:
     """Every setting of one strategy, in a fixed order."""
     grid = GRIDS[name]
     for values in product(*grid.values()):
-        yield _RULES[name](**dict(zip(grid, values)))
+        yield build(name, dict(zip(grid, values)))
 
 
 def _average(bars: Sequence[Bar], n: int) -> float:

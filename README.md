@@ -21,6 +21,7 @@ Futures can lose more than you expect, and quickly.
 | `strategy` `backtest` `causality` | One strategy interface for backtest, paper and live, and a check that no strategy sees the future |
 | `stress` `metrics` `validation` | Gaps, outages, funding spikes, ruin, walk-forward windows, a holdout that opens once, and a count of every variant tried |
 | `strategies` `rehearsal` | The four Phase 2 strategies with their 48 fixed settings, and a dress rehearsal on made-up prices |
+| `evaluate` `judge` | Applies the approved pass and fail rules from start to finish, with real prices locked until the coin list is frozen |
 | `universe` | Which coins are liquid enough to test, and what one contract costs |
 | `benchmarks` `regime` `proxy` `rolls` | What a strategy must beat, market conditions, spot-against-futures comparison, and joining dated contracts |
 
@@ -38,6 +39,9 @@ python -m cryptonian size --contract ETH --direction long --entry 2000 --stop 19
 python -m cryptonian universe --eurusd 1.1   # liquidity checks, contract value, smallest account
 python -m cryptonian calibrate # use recorded spreads and margins instead of placeholders
 python -m cryptonian rehearse  # all Phase 2 settings on made-up prices, a few minutes
+python -m cryptonian evaluate --data MADE-UP --trend 0.2   # the full verdict, on made-up prices with a planted edge
+python -m cryptonian freeze    # freeze the coin list, once, after 14 days of recorded quotes
+python -m cryptonian evaluate --data REAL   # locked until the list is frozen
 python -m cryptonian record    # save funding and open interest every minute
 ```
 
@@ -46,6 +50,7 @@ Tests: `pip install pytest`, then `python -m pytest`.
 - [The recorder, and how to install it](docs/RECORDER.md)
 - [Approved pass and fail rules for Phase 2](docs/PHASE2_PROTOCOL.md)
 - [The Phase 2 strategies and their fixed settings](docs/PHASE2_STRATEGIES.md)
+- [How the approved rules are applied](docs/PHASE2_EVALUATION.md)
 
 ## Rules the backtester follows
 
