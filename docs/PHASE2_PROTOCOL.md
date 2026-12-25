@@ -20,8 +20,10 @@ The holdout is short. It can expose a broken strategy, but it is far too small t
 1. `python -m cryptonian universe` applies fixed limits: median spread at most 15 bps, at least $10,000
    resting within 25 bps on each side, at least $1 million traded on a median day, round-trip costs at
    most 15% of the loss at a 4h stop, and at least 2 years of spot history.
-2. The limits are applied again once the recorder has 14 days of quotes. The list is then frozen, before
-   any strategy runs. A coin is never added or dropped because of its results.
+2. The limits are applied again once the recorder has 14 complete days of quotes. A UTC day is complete when at
+   least 20 of its 24 hours have a quote; the days need not be consecutive. (The owner approved this definition
+   on 25 December 2026, before any strategy was run.) The list is then frozen, before any
+   strategy runs. A coin is never added or dropped because of its results.
 3. Shorts are not tested in a coin whose overnight short margin is 100% of the position or more.
 4. Coins that fail are still recorded, so they can be reconsidered in a later round.
 
