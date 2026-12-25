@@ -3,16 +3,24 @@ on:
   schedule:
     - cron: "17 5 * * 1"
   push:
-    branches: [main]
+    branches: [main, corvus/project-thread-kf32uj]
+  workflow_dispatch:
 permissions:
   contents: read
   security-events: write
 jobs:
   analyze:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [python, java-kotlin, actions]
     steps:
       - uses: actions/checkout@v7
       - uses: github/codeql-action/init@v4
         with:
-          languages: python
+          languages: ${{ matrix.language }}
+          build-mode: none
       - uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:${{ matrix.language }}"
