@@ -21,6 +21,7 @@ Futures can lose more than you expect, and quickly.
 | `strategy` `backtest` `causality` | One strategy interface for backtest, paper and live, and a check that no strategy sees the future |
 | `stress` `metrics` `validation` | Gaps, outages, funding spikes, ruin, walk-forward windows, a holdout that opens once, and a count of every variant tried |
 | `strategies` `rehearsal` | The four Phase 2 strategies with their 48 fixed settings, and a dress rehearsal on made-up prices |
+| `phone` `android/` | The recorder as an Android app. It runs the same Python code and has no signals |
 | `universe` | Which coins are liquid enough to test, and what one contract costs |
 | `benchmarks` `regime` `proxy` `rolls` | What a strategy must beat, market conditions, spot-against-futures comparison, and joining dated contracts |
 
@@ -39,6 +40,7 @@ python -m cryptonian universe --eurusd 1.1   # liquidity checks, contract value,
 python -m cryptonian calibrate # use recorded spreads and margins instead of placeholders
 python -m cryptonian rehearse  # all Phase 2 settings on made-up prices, a few minutes
 python -m cryptonian record    # save funding and open interest every minute
+python -m cryptonian import F  # take in a recording saved by the phone app
 ```
 
 Tests: `pip install pytest`, then `python -m pytest`.
