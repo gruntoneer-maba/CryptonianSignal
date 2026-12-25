@@ -1,0 +1,17 @@
+# Never commit market data, figures derived from it, personal settings or secrets.
+data/
+*.sqlite*
+*.db
+*.csv
+*.parquet
+reports/
+config.local.json
+.env*
+*.key
+*.pem
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.venv/
+build/
+dist/

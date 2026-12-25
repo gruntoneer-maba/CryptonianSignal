@@ -1,0 +1,119 @@
+import pytest
+
+from cryptonian.costs import CostModel
+from cryptonian.margin import MarginModel
+from cryptonian.risk import LossGuard, OpenRisk, RiskLimits, size_position
+from tests.specs import BTC, ETH
+
+FREE = CostModel(fee_rate=0, fee_min=0, half_spread_bps=0, slippage_bps=0, stop_slippage_bps=0, liquidation_fee_rate=0)
+M = MarginModel(0.25, 0.30, 0.66)
+L = RiskLimits()
+DAY = 86_400
+
+
+def size(**kw):
+    a = dict(spec=ETH, direction=+1, entry=1_600.0, stop=1_500.0, equity=10_000.0, open_risks=[],
+             costs=FREE, margin=M, limits=L)
+    a.update(kw)
+    return size_position(**a)
+
+
+def test_contracts_come_from_equity_and_stop_distance():
+    r = size()  # 0.25% of 10,000 = 25; one ETH contract loses 10 -> 2 contracts
+    assert (r.contracts, r.blocks) == (2, [])
+    assert r.loss_if_stopped == pytest.approx(20)
+    assert r.effective_leverage == pytest.approx(0.032)
+
+
+def test_costs_are_part_of_the_risk():
+    c = CostModel(fee_rate=0, fee_min=1.5, half_spread_bps=0, slippage_bps=0, stop_slippage_bps=0, liquidation_fee_rate=0)
+    r = size(costs=c)  # 10 + 1.5 + 1.5 = 13 per contract
+    assert r.contracts == 1
+    assert r.loss_if_stopped == pytest.approx(13)
+
+
+def test_blocks_when_the_smallest_contract_risks_too_much():
+    r = size(equity=2_000.0)
+    assert r.contracts == 0
+    assert "SMALLEST_CONTRACT_EXCEEDS_RISK" in r.blocks
+
+
+def test_leverage_cap_reduces_size():
+    # tight stop would allow 50 contracts (8,000 notional); 0.33x of 10,000 allows 20 (3,200)
+    r = size(stop=1_595.0)
+    assert r.contracts == 20
+    assert r.effective_leverage <= 0.33
+
+
+def test_leverage_cap_counts_positions_already_open():
+    held = [OpenRisk("BTC", -1, risk=0.0, notional=3_200.0, maintenance=960.0)]
+    r = size(open_risks=held)
+    assert r.contracts == 0 and "LEVERAGE_CAP" in r.blocks
+
+
+def test_btc_and_eth_in_the_same_direction_share_one_risk_budget():
+    held = [OpenRisk("BTC", +1, risk=18.0, notional=500.0, maintenance=125.0)]
+    r = size(open_risks=held)  # only 7 of 25 left, one ETH contract needs 10
+    assert r.contracts == 0 and "SAME_DIRECTION_RISK_USED" in r.blocks
+
+
+def test_opposite_direction_does_not_use_the_budget():
+    held = [OpenRisk("BTC", -1, risk=18.0, notional=500.0, maintenance=150.0)]
+    assert size(open_risks=held).contracts == 2
+
+
+def test_existing_position_in_the_same_contract_blocks_averaging():
+    held = [OpenRisk("ETH", +1, risk=1.0, notional=160.0, maintenance=40.0)]
+    r = size(open_risks=held)
+    assert r.contracts == 0 and "ALREADY_IN_POSITION" in r.blocks
+
+
+@pytest.mark.parametrize("direction,stop", [(+1, 1_600.0), (+1, 1_700.0), (-1, 1_500.0), (+1, 0.0)])
+def test_stop_on_the_wrong_side_is_blocked(direction, stop):
+    r = size(direction=direction, stop=stop)
+    assert r.contracts == 0 and "INVALID_STOP" in r.blocks
+
+
+def test_blocks_when_liquidation_is_not_well_beyond_the_stop():
+    # Harsh broker: close-out at 15%. Stressed maintenance on the open BTC leg is 3,000 of 20,000,
+    # which already sits on the trigger, so any new position could be liquidated at once.
+    harsh = MarginModel(0.9, 0.9, close_out_ratio=0.15)
+    held = [OpenRisk("BTC", +1, risk=0.0, notional=3_000.0, maintenance=2_700.0)]
+    r = size(direction=-1, stop=1_700.0, equity=20_000.0, margin=harsh, open_risks=held)
+    assert r.contracts == 0 and "LIQUIDATION_TOO_CLOSE" in r.blocks
+
+
+def test_owner_limits_keep_liquidation_far_away_even_with_margin_at_full_notional():
+    full = MarginModel(1.0, 1.0, 0.66)
+    r = size(direction=-1, stop=1_605.0, margin=full)
+    assert r.effective_leverage == pytest.approx(0.32)
+    assert r.liquidation > 1_600 * 1.5
+
+
+def test_limits_cannot_be_configured_above_the_hard_caps():
+    for bad in (dict(risk_per_trade=0.006), dict(max_leverage=0.5), dict(daily_loss=0.02),
+                dict(weekly_loss=0.05), dict(max_drawdown=0.2), dict(risk_per_trade=0)):
+        with pytest.raises(ValueError):
+            RiskLimits(**bad)
+
+
+def test_daily_loss_limit_starts_a_24_hour_cooldown():
+    g = LossGuard(L, 10_000, start=0)
+    assert g.update(3_600, 9_901) is None
+    assert g.update(7_200, 9_900) == "DAILY_LOSS_LIMIT"
+    assert g.blocked(7_200 + DAY - 1) == "DAILY_LOSS_LIMIT"
+    assert g.blocked(7_200 + DAY) is None
+
+
+def test_weekly_loss_limit_adds_up_small_daily_losses():
+    g = LossGuard(L, 10_000, start=4 * DAY)  # 1970-01-05 was a Monday
+    seen = [g.update(4 * DAY + d * DAY + 3_600, 10_000 - 80 * (d + 1)) for d in range(4)]
+    assert seen == [None, None, None, "WEEKLY_LOSS_LIMIT"]
+    assert g.blocked(4 * DAY + 9 * DAY) == "WEEKLY_LOSS_LIMIT"
+
+
+def test_ten_percent_drawdown_from_the_peak_halts_for_good():
+    g = LossGuard(L, 10_000, start=0)
+    g.update(3_600, 12_000)
+    assert g.update(40 * DAY, 10_800) == "DRAWDOWN_HALT"
+    assert g.blocked(4_000 * DAY) == "DRAWDOWN_HALT"
