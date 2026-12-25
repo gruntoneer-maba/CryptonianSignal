@@ -42,7 +42,7 @@ def test_coins_quoted_per_thousand_use_a_scaled_spot_proxy(tmp_path):
 
 def test_every_contract_has_a_proxy_and_settings():
     cfg = load(None)
-    assert len(CONTRACTS) == 23 and "ZEC" in CONTRACTS
+    assert len(CONTRACTS) == 24 and "ZEC" in CONTRACTS
     for u, spec in CONTRACTS.items():
         assert spec.underlying == u and SPOT_PROXY[u] == u + "-USD" and cfg[u]["fee_rate"] > 0
 

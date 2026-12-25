@@ -42,8 +42,8 @@ list. Good results in smaller coins cannot rescue a rule that fails on BTC and E
 - At most 12 settings for each strategy, so at most **48 variants**. Every one is counted.
 - Longs and shorts are tested and judged separately.
 - Simulated account: $50,000, 0.25% risk for each trade, 0.33x total leverage.
-- All coins in the same direction share **one** 0.25% risk budget, because they tend to fall together.
-- A sudden gap, 30% in BTC and ETH and 50% in any other coin, may cost at most 10% of the account. That
+- All coins in the same direction share **one** 0.25% risk budget, because they tend to fall together. Gold-backed PAXG has its own budget.
+- A sudden gap, 30% in BTC, ETH and PAXG and 50% in any other coin, may cost at most 10% of the account. That
   limits smaller coins to 0.20x in total.
 
 ## Pass or fail

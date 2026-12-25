@@ -10,13 +10,18 @@ from .contracts import ContractSpec
 from .costs import CostModel
 from .margin import MarginModel, liquidation_price
 
-# The sudden gap each coin is assumed capable of. BTC and ETH use the owner's 30% case. Smaller
+# The sudden gap each coin is assumed capable of. BTC, ETH and gold use the owner's 30% case. Smaller
 # coins have fallen further than that within hours, so they get 50% and therefore less leverage.
 CORE_GAP, OTHER_GAP = 0.30, 0.50
 
 
 def assumed_gap(underlying: str) -> float:
-    return CORE_GAP if underlying in ("BTC", "ETH") else OTHER_GAP
+    return CORE_GAP if underlying in ("BTC", "ETH", "PAXG") else OTHER_GAP
+
+
+def bet_group(underlying: str) -> str:
+    """Positions in one group and one direction count as a single bet. PAXG follows gold, not crypto."""
+    return "gold" if underlying == "PAXG" else "crypto"
 
 
 @dataclass(frozen=True)
@@ -81,7 +86,8 @@ def size_position(spec: ContractSpec, direction: int, entry: float, stop: float,
 
     per_contract = loss_per_contract(spec, direction, entry, stop, costs)
     budget = limits.risk_per_trade * equity
-    used = sum(max(0.0, o.risk) for o in open_risks if o.direction == direction)
+    used = sum(max(0.0, o.risk) for o in open_risks
+               if o.direction == direction and bet_group(o.underlying) == bet_group(spec.underlying))
     by_risk = _floor((budget - used) / per_contract)
     if by_risk < 1:
         only_this = _floor(budget / per_contract) < 1

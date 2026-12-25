@@ -150,3 +150,11 @@ def test_gap_allowance_is_shared_by_all_open_positions():
     assert r.contracts == 1  # 250 left / 50% = 500 of notional
     held = [OpenRisk("ZEC", -1, risk=0.0, notional=1_900.0, maintenance=900.0)]
     assert size(spec=SOL, entry=100.0, stop=99.5, open_risks=held).blocks == ["GAP_ALLOWANCE_USED"]
+
+
+def test_gold_has_its_own_risk_budget_but_shares_the_leverage_cap():
+    gold = ContractSpec("PAU-20DEC30-CDE", "PAXG", 0.1, 0.1)
+    held = [OpenRisk("BTC", +1, risk=24.0, notional=2_900.0, maintenance=700.0)]
+    kw = dict(spec=gold, entry=1_000.0, stop=990.0, equity=10_000.0)
+    assert size(open_risks=held, **kw).contracts == 4   # 400 of leverage left, not 24 of 25 risk used
+    assert size(open_risks=[], **kw).contracts == 25
