@@ -20,7 +20,7 @@ Futures can lose more than you expect, and quickly.
 | `coinbase` `store` `recorder` `health` `sessions` | Read-only market data, stored in UTC, with gap, bad-tick, stale-feed and contract-change checks |
 | `strategy` `backtest` `causality` | One strategy interface for backtest, paper and live, and a check that no strategy sees the future |
 | `stress` `metrics` `validation` | Gaps, outages, funding spikes, ruin, walk-forward windows, a holdout that opens once, and a count of every variant tried |
-| `strategies` `rehearsal` | The four Phase 2 strategies with their 48 fixed settings, and a dress rehearsal on made-up prices |
+| `strategies` `rehearsal` | The four Phase 2 strategies with their 24 fixed settings, and a dress rehearsal on made-up prices |
 | `evaluate` `judge` | Applies the approved pass and fail rules from start to finish, with real prices locked until the coin list is frozen |
 | `universe` | Which coins are liquid enough to test, and what one contract costs |
 | `benchmarks` `regime` `proxy` `rolls` | What a strategy must beat, market conditions, spot-against-futures comparison, and joining dated contracts |

@@ -9,7 +9,7 @@ These are old, public ideas. The honest starting assumption is that none of them
 
 ## What all four share
 
-- A decision uses closed 4h or 1d candles only, and fills at the next open or not at all.
+- A decision uses closed 4h candles only, and fills at the next open or not at all.
 - Shorts follow the long rule turned upside down. One set of settings serves both directions and every coin.
 - The strategy proposes a direction and a stop. The risk engine sets the size from the stop distance, so
   a wilder market gives a smaller position. The strategy cannot ask for more leverage.
@@ -76,12 +76,11 @@ D waits for recorded funding and open interest. E is a cost study and has no sig
 
 ## Count of attempts
 
-Three values, times two values, times two candle lengths, is 12 settings for each strategy and **48** in
-total. All 48 count when luck is taken into account, whether or not they are ever chosen.
+Three values times two values is 6 settings for each strategy and **24** in total. All 24 count when luck is taken into account, whether or not they are ever chosen.
 
 ## Dress rehearsal on made-up prices
 
-`python -m cryptonian rehearse` runs all 48 settings on random prices that contain no edge: BTC and ETH, four
+`python -m cryptonian rehearse` runs all 24 settings on random prices that contain no edge: BTC and ETH, four
 made-up histories, each with six test years. **It says nothing about profit on real markets.** It checks the program, and
 whether a setting trades often enough to be judged.
 
@@ -99,8 +98,6 @@ whether a setting trades often enough to be judged.
 
 ## Limits of this test
 
-- **Daily candles need 195 days to warm up.** The futures have existed only since July 2025, and spot prices may
-  not be joined to them. So the confirmation stage sees only about five months of daily signals.
 - **Volume in B is spot volume** before July 2025. It can behave differently from futures volume.
 - **All coins in one direction share one risk budget**, so the first signal often blocks the others until its
   stop has moved up. More coins therefore add fewer trades than it seems.

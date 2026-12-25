@@ -86,7 +86,7 @@ def test_prices_without_an_edge_are_rejected(tmp_path):
     for s in report["strategies"]:
         # Failing on BTC and ETH ends it: nothing further is looked at.
         assert s["all coins"] is None and s["confirmation"] is None and s["holdout"] is None
-    assert report["trials"] == 48                                    # never fewer than the approved plan
+    assert report["trials"] == 24                                    # never fewer than the approved plan
     assert ExperimentLog(tmp_path / "log.sqlite").trials() == 4 + 2
     assert "MADE UP" in render(report) and "FAIL" in render(report)
 
@@ -111,10 +111,10 @@ def test_a_strong_planted_trend_passes_every_stage_up_to_the_holdout(tmp_path):
     assert open_holdout(easy, json.loads(json.dumps(report)), "A-trend", tmp_path / "h.json")["rule"] == 16
 
 
-def test_daily_candles_can_stay_or_go(tmp_path):
+def test_a_setting_that_rarely_trades_is_never_chosen(tmp_path):
     both = {"B-breakout": {"timeframe": (H4, DAY), "channel": (20,), "volume": (1.5,)}}
     report = evaluate(SOURCE, tmp_path / "log.sqlite", grids=both)
-    # A daily setting trades too rarely to be chosen.
+    # Daily candles, which the owner dropped for this reason, trade too rarely to qualify.
     assert all(w["setting"] is None or w["setting"]["timeframe"] == H4 for w in report["strategies"][0]["windows"])
 
 
