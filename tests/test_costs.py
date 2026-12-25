@@ -3,16 +3,14 @@ import pytest
 from cryptonian.costs import CostModel
 from tests.specs import BTC, ETH
 
-C = CostModel(fee_rate=0.0005, fee_min=0.20, half_spread_bps=2, slippage_bps=1, stop_slippage_bps=10,
-              liquidation_fee_rate=0.01)
+C = CostModel(fee_rate=0.0005, fee_per_contract=0.12, half_spread_bps=2, slippage_bps=1, stop_slippage_bps=10,
+              liquidation_fee_rate=0.001)
 
 
-def test_minimum_fee_applies_to_small_contracts():
-    assert C.fee(ETH, 3, 1_600) == pytest.approx(0.60)  # 0.05% of 160 is only 0.08
-
-
-def test_percentage_fee_applies_when_larger():
-    assert C.fee(BTC, 2, 100_000) == pytest.approx(1.00)
+def test_fee_is_a_percentage_plus_a_fixed_amount_per_contract():
+    # Coinbase's order form describes the fee this way. 0.05% of 160 is 0.08, plus 0.12.
+    assert C.fee(ETH, 1, 1_600) == pytest.approx(0.20)
+    assert C.fee(BTC, 2, 100_000) == pytest.approx(2 * (0.50 + 0.12))
 
 
 def test_market_buy_pays_up_and_rounds_against_you():
@@ -29,4 +27,4 @@ def test_doubled_costs_double_every_component():
     d = C.scaled(2)
     assert d.fee(ETH, 1, 1_600) == pytest.approx(0.40)
     assert d.fill(BTC, +1, 50_000) == 50_030
-    assert d.liquidation_fee(BTC, 1, 50_000) == pytest.approx(10)
+    assert d.liquidation_fee(BTC, 1, 50_000) == pytest.approx(1)

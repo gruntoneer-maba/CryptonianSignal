@@ -75,7 +75,7 @@ def test_short_stop_gap_is_symmetrical():
 
 
 def test_costs_and_slippage_reduce_the_result():
-    c = CostModel(fee_rate=0, fee_min=0.5, half_spread_bps=5, slippage_bps=5, stop_slippage_bps=0, liquidation_fee_rate=0)
+    c = CostModel(fee_rate=0, fee_per_contract=0.5, half_spread_bps=5, slippage_bps=5, stop_slippage_bps=0, liquidation_fee_rate=0)
     t = one(flat(6), {3: go("LONG", stop=950), 5: go("EXIT")}, costs=c).trades[0]
     assert (t.entry, t.exit) == (1_001, 999)
     assert t.net == pytest.approx(t.contracts * (-0.2 - 1.0))

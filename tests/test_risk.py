@@ -5,7 +5,7 @@ from cryptonian.margin import MarginModel
 from cryptonian.risk import LossGuard, OpenRisk, RiskLimits, size_position
 from tests.specs import BTC, ETH
 
-FREE = CostModel(fee_rate=0, fee_min=0, half_spread_bps=0, slippage_bps=0, stop_slippage_bps=0, liquidation_fee_rate=0)
+FREE = CostModel(fee_rate=0, fee_per_contract=0, half_spread_bps=0, slippage_bps=0, stop_slippage_bps=0, liquidation_fee_rate=0)
 M = MarginModel(0.25, 0.30, 0.66)
 L = RiskLimits()
 DAY = 86_400
@@ -26,7 +26,7 @@ def test_contracts_come_from_equity_and_stop_distance():
 
 
 def test_costs_are_part_of_the_risk():
-    c = CostModel(fee_rate=0, fee_min=1.5, half_spread_bps=0, slippage_bps=0, stop_slippage_bps=0, liquidation_fee_rate=0)
+    c = CostModel(fee_rate=0, fee_per_contract=1.5, half_spread_bps=0, slippage_bps=0, stop_slippage_bps=0, liquidation_fee_rate=0)
     r = size(costs=c)  # 10 + 1.5 + 1.5 = 13 per contract
     assert r.contracts == 1
     assert r.loss_if_stopped == pytest.approx(13)
