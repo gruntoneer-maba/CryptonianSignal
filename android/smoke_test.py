@@ -43,6 +43,14 @@ def wait(what, test, seconds=90):
     raise SystemExit("FAILED: " + what)
 
 
+def root():
+    """Restarting the phone's debug service cuts the connection for a moment, so ask until it has happened."""
+    def is_root():
+        adb("root", check=False)
+        return shell("id -u", check=False).strip() == "0"
+    wait("root access", is_root)
+
+
 def screen():
     """Every visible text with the middle of its box."""
     shell("uiautomator dump /sdcard/ui.xml", check=False)
@@ -105,8 +113,7 @@ def next_alarm():
 
 
 def run(apk):
-    adb("root")
-    adb("wait-for-device")
+    root()
     adb("uninstall", APP, check=False)
     adb("install", apk)
     shell("settings put global auto_time 0")
@@ -151,8 +158,7 @@ def run(apk):
     adb("reboot")  # returns before the phone goes down, so look for a new boot, not just a finished one
     wait("restarted", lambda: shell(boot, check=False).strip() not in ("", before)
          and shell("getprop sys.boot_completed", check=False).strip() == "1", 240)
-    adb("root")
-    adb("wait-for-device")
+    root()
     wait("records again after a restart, without opening the app", grew(n), 240)
     shell("input keyevent WAKEUP")
     shell("wm dismiss-keyguard")
