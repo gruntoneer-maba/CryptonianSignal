@@ -260,7 +260,7 @@ def run(recorder, apk):
 
     shell("cmd uimode night yes")
     start()
-    time.sleep(4)
+    wait("the dark screen", shows("Stand aside"))
     shot("07-dark")
     tap("More")
     tap("Settings")
@@ -296,7 +296,10 @@ def run(recorder, apk):
     wait("asks before stopping", shows("Continuă înregistrarea"))
     shot("10-stop")
     tap("Oprește înregistrarea")
-    wait("stops", lambda: "ServiceRecord" not in shell("dumpsys activity services " + APP))
+    services = lambda: re.findall(r"ServiceRecord\{.*", shell("dumpsys activity services " + APP))
+    time.sleep(5)
+    print("services left: %s" % services(), flush=True)  # the browser inside the app may have its own
+    wait("stops", lambda: not any("RecorderService" in s for s in services()))
     n = passes()[0]
     next_alarm()
     time.sleep(25)
