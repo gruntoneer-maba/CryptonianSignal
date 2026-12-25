@@ -11,7 +11,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
+from typing import Any, Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple, Union
 
 from .bars import HOUR, Bar
 
@@ -50,23 +50,25 @@ class Snapshot(NamedTuple):
 Transport = Callable[[str], Tuple[Any, Optional[int]]]
 
 
+def server_clock(date: Optional[str]) -> Optional[int]:
+    return int(email.utils.parsedate_to_datetime(date).timestamp()) if date else None
+
+
 def http_get(url: str) -> Tuple[Any, Optional[int]]:
     """Return the decoded JSON and the server's clock."""
     req = urllib.request.Request(url, headers={"User-Agent": "research-client", "Cache-Control": "no-cache"})
     with urllib.request.urlopen(req, timeout=20) as r:
-        date = r.headers.get("Date")
-        server = int(email.utils.parsedate_to_datetime(date).timestamp()) if date else None
-        return json.load(r), server
+        return json.load(r), server_clock(r.headers.get("Date"))
 
 
 class CoinbasePublic:
     def __init__(self, transport: Transport = http_get, clock: Callable[[], float] = time.time,
-                 sleep: Callable[[float], None] = time.sleep):
-        self._transport, self._clock, self._sleep = transport, clock, sleep
+                 sleep: Callable[[float], None] = time.sleep, attempts: int = ATTEMPTS):
+        self._transport, self._clock, self._sleep, self._attempts = transport, clock, sleep, attempts
 
     def _get(self, path: str, **params: Any) -> Tuple[Any, Optional[int]]:
-        url = BASE + path + ("?" + urllib.parse.urlencode(params) if params else "")
-        for attempt in range(ATTEMPTS):
+        url = BASE + path + ("?" + urllib.parse.urlencode(params, doseq=True) if params else "")
+        for attempt in range(self._attempts):
             try:
                 return self._transport(url)
             except urllib.error.HTTPError as e:
@@ -75,9 +77,9 @@ class CoinbasePublic:
                 error: Exception = e
             except (OSError, ValueError) as e:  # network failure or a broken reply
                 error = e
-            if attempt < ATTEMPTS - 1:
+            if attempt < self._attempts - 1:
                 self._sleep(2 ** attempt)
-        raise DataError("%s failed %d times: %s" % (path, ATTEMPTS, error)) from error
+        raise DataError("%s failed %d times: %s" % (path, self._attempts, error)) from error
 
     def candles(self, product_id: str, start: int, end: int) -> List[Bar]:
         """Closed hourly candles that start in [start, end), oldest first."""
@@ -107,6 +109,35 @@ class CoinbasePublic:
         """Live market state, plus the contract terms for health.check_contract."""
         p, server = self._get("/products/" + product_id)
         seen = int(self._clock())
+        return self._read(product_id, p, seen, server)
+
+    def live(self, product_ids: Sequence[str]) -> Dict[str, Union[Tuple[Snapshot, Dict[str, Any]], DataError]]:
+        """The same as `product` for many contracts, with far fewer requests. A bad one yields its error.
+
+        After three bad ones in a row the rest are skipped, because the network is probably gone.
+        """
+        reply, server = self._get("/products", product_ids=list(product_ids))
+        seen = int(self._clock())
+        try:
+            listed = {p["product_id"]: p for p in reply["products"]}
+        except (KeyError, TypeError) as e:
+            raise DataError("unexpected product list: %r" % e) from e
+        found: Dict[str, Union[Tuple[Snapshot, Dict[str, Any]], DataError]] = {}
+        failures = 0
+        for i in product_ids:
+            try:
+                if failures >= 3:
+                    raise DataError("skipped after repeated failures")
+                if i not in listed:
+                    raise DataError("%s is missing from the product list" % i)
+                found[i] = self._read(i, listed[i], seen, server)
+                failures = 0
+            except DataError as e:
+                found[i] = e
+                failures += 1
+        return found
+
+    def _read(self, product_id: str, p: Any, seen: int, server: Optional[int]) -> Tuple[Snapshot, Dict[str, Any]]:
         book_reply, _ = self._get("/product_book", product_id=product_id, limit=100)
         try:
             d = p["future_product_details"]

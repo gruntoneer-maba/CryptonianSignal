@@ -1,0 +1,64 @@
+name: android
+on:
+  pull_request:
+    paths: ["android/**", "cryptonian/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # the app's version number is the number of commits
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle  # Maven Central limits how often shared machines may download
+          cache-dependency-path: android/**/*.gradle
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Build and check
+        working-directory: android
+        run: |
+          for wait in 30 90 0; do  # downloads only: a refused one succeeds a little later
+            ./gradlew :app:dependencies --configuration debugRuntimeClasspath --console=plain > /dev/null && break
+            sleep "$wait"
+          done
+          ./gradlew :app:assembleDebug :app:lintDebug --console=plain
+      - name: Let the emulator use hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Start an Android 15 phone
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"  # or the two tools below disagree about the folder
+          mkdir -p "$ANDROID_AVD_HOME"
+          image="system-images;android-35;google_apis;x86_64"
+          yes 2>/dev/null | sdkmanager emulator platform-tools "$image" > /dev/null || true
+          echo no | avdmanager create avd -n phone -k "$image" -d pixel_6 --force
+          nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect > emulator.log 2>&1 &
+          for _ in $(seq 100); do
+            sleep 3
+            [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && exit 0
+          done
+          adb devices
+          tail -40 emulator.log
+          exit 1
+      - name: Use the app
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          python android/smoke_test.py android/app/build/outputs/apk/debug/app-debug.apk screenshots
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots
+          path: |
+            screenshots/
+            android/app/build/reports/lint-results-debug.txt

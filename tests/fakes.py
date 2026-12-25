@@ -48,4 +48,7 @@ class FakeCoinbase:
             return {"pricebook": {"product_id": q["product_id"], "time": "1970-01-12T13:46:40Z",
                                   "bids": [{"price": "99995", "size": "3"}, {"price": "99800", "size": "50"}],
                                   "asks": [{"price": "100005", "size": "4"}, {"price": "100300", "size": "60"}]}}, server
+        if parts.path.endswith("/products"):
+            wanted = [v for k, v in urllib.parse.parse_qsl(parts.query) if k == "product_ids"]
+            return {"products": [self.products[w] for w in wanted if w in self.products]}, server
         return self.products[parts.path.rsplit("/", 1)[1]], server

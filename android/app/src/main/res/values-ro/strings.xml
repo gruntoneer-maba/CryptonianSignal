@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Cryptonian Recorder</string>
+    <string name="purpose">Înregistrează finanțarea, pozițiile deschise, spreadul și adâncimea pentru 24 de contracte futures cripto. Nu tranzacționează niciodată și nu are nevoie de cont.</string>
+    <string name="start">Pornește înregistrarea</string>
+    <string name="stop">Oprește înregistrarea</string>
+    <string name="recording">Se înregistrează</string>
+    <string name="stopped">Nu se înregistrează</string>
+    <string name="stalled">Înregistrarea s-a blocat</string>
+    <string name="stalled_help">Nu s-a mai salvat nimic de ceva vreme. Verifică internetul, apoi deschide aplicația.</string>
+    <string name="starting">Se salvează primele cotații</string>
+    <string name="nothing_yet">Încă nu s-a salvat nimic</string>
+    <string name="pass_failed">Ultima încercare a eșuat. Următoarea are loc în cel mult zece minute.</string>
+    <string name="last_saved">Ultima salvare %1$s, %2$d monede</string>
+    <string name="days">Zile complete: %1$d din %2$d</string>
+    <string name="days_help">O zi este completă când s-au înregistrat cel puțin 20 din cele 24 de ore. Zilele sunt în ora UTC.</string>
+    <string name="need_notifications">Permite notificările, ca să fii avertizat când înregistrarea se blochează.</string>
+    <string name="allow_notifications">Permite notificările</string>
+    <string name="need_background">Permite aplicației să ruleze în fundal. Altfel, Android va opri înregistrarea noaptea.</string>
+    <string name="allow_background">Permite rularea în fundal</string>
+    <string name="stop_question">Oprești înregistrarea? Ratele de finanțare pierdute cât timp este oprită nu pot fi recuperate.</string>
+    <string name="keep">Continuă înregistrarea</string>
+    <string name="watchdog_title">Avertizare prin e-mail</string>
+    <string name="watchdog_help">Dacă telefonul se stinge, aplicația nu te poate avertiza. Serviciul gratuit healthchecks.io poate: creează acolo o verificare și lipește aici adresa ei de ping. Află doar că aplicația funcționează.</string>
+    <string name="watchdog_hint">https://hc-ping.com/…</string>
+    <string name="save">Salvează</string>
+    <string name="open_healthchecks">Deschide healthchecks.io</string>
+    <string name="watchdog_bad">Aceasta nu este o adresă de ping. Începe cu https://hc-ping.com/</string>
+    <string name="watchdog_saved">Salvat</string>
+    <string name="watchdog_off">Avertizarea prin e-mail este oprită</string>
+    <string name="export_title">Înregistrarea ta</string>
+    <string name="export_help">Salvează o copie pe telefon, apoi atașeaz-o în conversația proiectului. Nu o publica: sunt datele de piață ale Coinbase.</string>
+    <string name="export">Salvează o copie</string>
+    <string name="saving">Se salvează copia</string>
+    <string name="saved">Copia a fost salvată</string>
+    <string name="save_failed">Copia nu a putut fi salvată. Încearcă alt dosar.</string>
+    <string name="about">Despre</string>
+    <string name="source">Cod sursă</string>
+    <string name="close">Închide</string>
+    <string name="channel_recording">Înregistrare</string>
+    <string name="channel_warnings">Avertizări</string>
+    <string name="about_text">Versiunea %1$s (%2$d)\n\n© 2026 gruntoneer-maba, licență MIT.\n\nÎnregistrarea rămâne pe acest telefon. Aplicația contactează doar Coinbase, și healthchecks.io dacă îl configurezi. Dezinstalarea șterge înregistrarea.\n\nConstruită cu Python (licență PSF), Chaquopy (MIT), certifi (MPL 2.0), OpenSSL (Apache 2.0), SQLite (domeniu public) și tzdata (Apache 2.0).</string>
+</resources>

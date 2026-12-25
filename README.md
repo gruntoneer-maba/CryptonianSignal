@@ -22,6 +22,7 @@ Futures can lose more than you expect, and quickly.
 | `stress` `metrics` `validation` | Gaps, outages, funding spikes, ruin, walk-forward windows, a holdout that opens once, and a count of every variant tried |
 | `strategies` `rehearsal` | The four Phase 2 strategies with their 24 fixed settings, and a dress rehearsal on made-up prices |
 | `evaluate` `judge` | Applies the approved pass and fail rules from start to finish, with real prices locked until the coin list is frozen |
+| `phone` `android/` | The recorder as an Android app. It runs the same Python code and has no signals |
 | `universe` | Which coins are liquid enough to test, and what one contract costs |
 | `benchmarks` `regime` `proxy` `rolls` | What a strategy must beat, market conditions, spot-against-futures comparison, and joining dated contracts |
 
@@ -43,6 +44,7 @@ python -m cryptonian evaluate --data MADE-UP --trend 0.2   # the full verdict, o
 python -m cryptonian freeze    # freeze the coin list, once, after 14 days of recorded quotes
 python -m cryptonian evaluate --data REAL   # locked until the list is frozen
 python -m cryptonian record    # save funding and open interest every minute
+python -m cryptonian import F  # take in a recording saved by the phone app
 ```
 
 Tests: `pip install pytest`, then `python -m pytest`.
