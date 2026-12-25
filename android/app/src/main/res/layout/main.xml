@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/scroll"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="16dp">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="8dp" android:text="@string/app_name" android:textAppearance="@android:style/TextAppearance.Material.Headline" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="8dp" android:text="@string/purpose" android:textAppearance="@android:style/TextAppearance.Material.Body1" />
+            <LinearLayout style="@style/Card">
+                <TextView android:id="@+id/status" android:accessibilityLiveRegion="polite" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="8dp" android:text="@string/stopped" android:textAppearance="@android:style/TextAppearance.Material.Headline" />
+                <TextView android:id="@+id/last" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="8dp" android:text="@string/nothing_yet" android:textAppearance="@android:style/TextAppearance.Material.Body1" />
+                <TextView android:id="@+id/days" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="8dp" android:textAppearance="@android:style/TextAppearance.Material.Body2" />
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="8dp" android:text="@string/days_help" android:textAppearance="@android:style/TextAppearance.Material.Caption" />
+                <Button android:id="@+id/toggle" style="@android:style/Widget.Material.Button.Colored" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/start" android:textAllCaps="false" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/need_background" style="@style/Card">
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="8dp" android:text="@string/need_background" android:textAppearance="@android:style/TextAppearance.Material.Body1" />
+                <Button android:id="@+id/allow_background" style="@android:style/Widget.Material.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/allow_background" android:textAllCaps="false" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/need_notifications" style="@style/Card">
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="8dp" android:text="@string/need_notifications" android:textAppearance="@android:style/TextAppearance.Material.Body1" />
+                <Button android:id="@+id/allow_notifications" style="@android:style/Widget.Material.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/allow_notifications" android:textAllCaps="false" />
+            </LinearLayout>
+            <LinearLayout style="@style/Card">
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="8dp" android:text="@string/export_title" android:textAppearance="@android:style/TextAppearance.Material.Title" />
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="8dp" android:text="@string/export_help" android:textAppearance="@android:style/TextAppearance.Material.Body1" />
+                <Button android:id="@+id/export" style="@android:style/Widget.Material.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/export" android:textAllCaps="false" />
+            </LinearLayout>
+            <LinearLayout style="@style/Card">
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="8dp" android:text="@string/watchdog_title" android:textAppearance="@android:style/TextAppearance.Material.Title" />
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="8dp" android:text="@string/watchdog_help" android:textAppearance="@android:style/TextAppearance.Material.Body1" />
+                <Button android:id="@+id/open_healthchecks" style="@android:style/Widget.Material.Button.Borderless.Colored" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/open_healthchecks" android:textAllCaps="false" />
+                <EditText android:id="@+id/watchdog" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:hint="@string/watchdog_hint" android:importantForAutofill="no" android:inputType="textUri" />
+                <Button android:id="@+id/save_watchdog" style="@android:style/Widget.Material.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/save" android:textAllCaps="false" />
+            </LinearLayout>
+            <Button android:id="@+id/about" style="@android:style/Widget.Material.Button.Borderless.Colored" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/about" android:textAllCaps="false" />
+        </LinearLayout>
+</ScrollView>

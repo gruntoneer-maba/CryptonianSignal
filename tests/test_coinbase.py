@@ -79,3 +79,25 @@ def test_a_malformed_candle_reply_is_a_data_error():
     c = CoinbasePublic(transport=lambda url: ({"candles": [{"start": "x"}]}, 0), clock=lambda: fake.now, sleep=lambda s: None)
     with pytest.raises(DataError):
         c.candles("BTC-USD", 0, 2 * HOUR)
+
+
+def test_all_products_are_read_with_one_request_plus_one_book_each():
+    fake, ids = FakeCoinbase(), ["BIP-20DEC30-CDE", "ETP-20DEC30-CDE"]
+    c = client(fake)
+    together = c.live(ids)
+    assert len(fake.calls) == 3
+    assert {i: r[0] for i, r in together.items()} == {i: c.snapshot(i) for i in ids}
+
+
+def test_one_bad_product_in_a_batch_leaves_the_others_usable():
+    fake = FakeCoinbase()
+    fake.products["BIP-20DEC30-CDE"]["price"] = "n/a"
+    found = client(fake).live(["BIP-20DEC30-CDE", "ETP-20DEC30-CDE", "GONE"])
+    assert isinstance(found["BIP-20DEC30-CDE"], DataError) and isinstance(found["GONE"], DataError)
+    assert found["ETP-20DEC30-CDE"][0].last == 2_000
+
+
+def test_a_malformed_batch_reply_is_a_data_error():
+    c = CoinbasePublic(transport=lambda url: ({"products": None}, 0), clock=lambda: 0, sleep=lambda s: None)
+    with pytest.raises(DataError):
+        c.live(["BIP-20DEC30-CDE"])

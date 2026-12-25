@@ -2,12 +2,17 @@
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import json
 import os
+import shutil
+import sqlite3
 import statistics
 import sys
+import tempfile
 import time
+import zlib
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import List, Optional
@@ -18,6 +23,7 @@ from .coinbase import CoinbasePublic, DataError
 from .config import build_market, calibrate, costs_for, load, margin_for
 from .contracts import CONTRACTS, SPOT_PROXY
 from .health import check_series
+from .phone import complete_days
 from .proxy import compare
 from .recorder import Recorder, status
 from .bars import resample
@@ -84,6 +90,26 @@ def cmd_status(a) -> int:
     ok, text = status(Store(a.db), time.time())
     print(text)
     return 0 if ok else 1
+
+
+def cmd_import(a) -> int:
+    """Take in the file that the phone recorder saves."""
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(a.file)
+            if path.read_bytes()[:2] == b"\x1f\x8b":
+                plain = Path(folder) / "recording.sqlite"
+                with gzip.open(path) as packed, open(plain, "wb") as out:
+                    shutil.copyfileobj(packed, out)
+                path = plain
+            store = Store(a.db)
+            print("%d new quotes" % store.merge(str(path)))
+    except (OSError, EOFError, zlib.error, sqlite3.Error) as e:
+        print("NOT IMPORTED: %s is not a readable recording (%s)" % (a.file, e))
+        return 1
+    for u, spec in CONTRACTS.items():
+        print("%-5s %3d complete days" % (u, complete_days(store, spec.product_id)))
+    return 0
 
 
 def cmd_health(a) -> int:
@@ -241,6 +267,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     for name, fn, text in (("fetch", cmd_fetch, "download candle history"),
                            ("record", cmd_record, "record funding, open interest, spread and depth every minute"),
                            ("status", cmd_status, "is the recorder alive? exits with 1 if not"),
+                           ("import", cmd_import, "take in a recording saved by the phone app"),
                            ("health", cmd_health, "report gaps and bad data"),
                            ("proxy", cmd_proxy, "measure how far spot differs from the futures"),
                            ("universe", cmd_universe, "which coins are liquid enough, and what one contract costs"),
@@ -252,6 +279,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         s.set_defaults(fn=fn)
         if name == "fetch":
             s.add_argument("coins", nargs="*", metavar="COIN", help="for example BTC ETH; default all")
+        if name == "import":
+            s.add_argument("file")
         if name == "universe":
             s.add_argument("--eurusd", type=float, required=True)
         if name == "health":

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Cryptonian Recorder</string>
+    <string name="purpose">Records funding, open interest, spread and depth for 24 crypto futures. It never trades and needs no account.</string>
+    <string name="start">Start recording</string>
+    <string name="stop">Stop recording</string>
+    <string name="recording">Recording</string>
+    <string name="stopped">Not recording</string>
+    <string name="stalled">Recording has stalled</string>
+    <string name="stalled_help">Nothing has been saved for a while. Check your internet connection, then open the app.</string>
+    <string name="starting">Saving the first quotes</string>
+    <string name="nothing_yet">Nothing saved yet</string>
+    <string name="pass_failed">The last try failed. The next one is within ten minutes.</string>
+    <string name="last_saved">Last saved %1$s, %2$d coins</string>
+    <string name="days">Complete days: %1$d of %2$d</string>
+    <string name="days_help">A day is complete when at least 20 of its 24 hours were recorded. Days run on UTC time.</string>
+    <string name="need_notifications">Allow notifications, so that you are warned when recording stalls.</string>
+    <string name="allow_notifications">Allow notifications</string>
+    <string name="need_background">Allow the app to run in the background. Without this, Android will stop recording at night.</string>
+    <string name="allow_background">Allow background use</string>
+    <string name="stop_question">Stop recording? Funding rates missed while it is off cannot be recovered.</string>
+    <string name="keep">Keep recording</string>
+    <string name="watchdog_title">Email warning</string>
+    <string name="watchdog_help">If the phone dies, the app cannot warn you. The free service healthchecks.io can: create a check there and paste its ping address here. It only learns that the app is alive.</string>
+    <string name="watchdog_hint">https://hc-ping.com/…</string>
+    <string name="save">Save</string>
+    <string name="open_healthchecks">Open healthchecks.io</string>
+    <string name="watchdog_bad">That is not a ping address. It starts with https://hc-ping.com/</string>
+    <string name="watchdog_saved">Saved</string>
+    <string name="watchdog_off">Email warning is off</string>
+    <string name="export_title">Your recording</string>
+    <string name="export_help">Save a copy to your phone, then attach it in your project chat. Don\'t publish it: it is Coinbase\'s market data.</string>
+    <string name="export">Save a copy</string>
+    <string name="saving">Saving the copy</string>
+    <string name="saved">Copy saved</string>
+    <string name="save_failed">The copy could not be saved. Try another folder.</string>
+    <string name="about">About</string>
+    <string name="source">Source code</string>
+    <string name="close">Close</string>
+    <string name="channel_recording">Recording</string>
+    <string name="channel_warnings">Warnings</string>
+    <string name="about_text">Version %1$s (%2$d)\n\n© 2026 gruntoneer-maba, MIT licence.\n\nThe recording stays on this phone. The app contacts only Coinbase, and healthchecks.io if you set it up. Uninstalling deletes the recording.\n\nBuilt with Python (PSF licence), Chaquopy (MIT), certifi (MPL 2.0), OpenSSL (Apache 2.0), SQLite (public domain) and tzdata (Apache 2.0).</string>
+</resources>

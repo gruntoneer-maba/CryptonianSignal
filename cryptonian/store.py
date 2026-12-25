@@ -83,6 +83,23 @@ class Store:
                 self.db.execute("UPDATE funding SET rate=? WHERE product=? AND funding_time=?",
                                 (s.funding_rate, s.product_id, s.funding_time))
 
+    def merge(self, path: str) -> int:
+        """Add another recorder's snapshots, funding and incidents. Returns the number of new snapshots."""
+        other = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)
+        try:
+            rows = other.execute("SELECT %s FROM snapshots ORDER BY ts" % ",".join(Snapshot._fields)).fetchall()
+            funding = other.execute("SELECT product, funding_time, rate, first_seen FROM funding").fetchall()
+            incidents = other.execute("SELECT ts, product, code, detail FROM incidents ORDER BY id").fetchall()
+        finally:
+            other.close()
+        before = self.count("snapshots")
+        with self.db:
+            self.db.executemany("INSERT OR IGNORE INTO snapshots VALUES(%s)" % ",".join("?" * len(Snapshot._fields)), rows)
+            self.db.executemany("INSERT OR IGNORE INTO funding VALUES(?,?,?,?)", funding)
+            self.db.executemany("INSERT INTO incidents(ts,product,code,detail) SELECT ?1,?2,?3,?4 WHERE NOT EXISTS "
+                                "(SELECT 1 FROM incidents WHERE ts=?1 AND product=?2 AND code=?3 AND detail=?4)", incidents)
+        return self.count("snapshots") - before
+
     def funding(self, product: str) -> Dict[int, float]:
         return dict(tuple(r) for r in self.db.execute(
             "SELECT funding_time, rate FROM funding WHERE product=? ORDER BY funding_time", (product,)))
