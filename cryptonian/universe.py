@@ -67,8 +67,7 @@ def measure(store: Store, underlying: str, cfg: Dict[str, Any], limits: RiskLimi
     depth = min(statistics.median(bid), statistics.median(ask)) * value if bid and ask else None
     days = resample(bars, DAY, bars[-1].start + HOUR)[-30:]
     volume = statistics.median(spec.notional(d.close) * d.volume for d in days) if days else None
-    first, last = store.first_candle(SPOT_PROXY[underlying]), store.last_candle(SPOT_PROXY[underlying])
-    years = (last - first) / (365.25 * DAY) if first is not None else 0.0
+    years = store.candle_count(SPOT_PROXY[underlying]) * HOUR / (365.25 * DAY)
     latest = store.latest_snapshot(spec.product_id)
 
     costs = costs_for(underlying, cfg)

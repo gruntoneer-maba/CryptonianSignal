@@ -84,3 +84,13 @@ def test_universe_command_lists_value_cost_and_smallest_account(tmp_path, capsys
     row = next(l for l in capsys.readouterr().out.splitlines() if l.startswith("ETH"))
     # 0.1 x 2,000 = 200 a contract; round-trip fee 2 x (0.05% x 200 + 0.12) = 0.44
     assert "200.00" in row and "0.44" in row and "HISTORY" in row
+
+
+def test_history_counts_candles_that_exist_not_the_gap_between_them(tmp_path):
+    from cryptonian.universe import measure
+    store = Store(tmp_path / "d.sqlite")
+    store.save_candles(CONTRACTS["XRP"].product_id, [Bar(T0, 1, 1, 1, 1, 1)], 0)
+    year = 8_766
+    ends = list(range(year)) + list(range(4 * year, 4 * year + year // 2))  # 1 year, 3 missing, half a year
+    store.save_candles("XRP-USD", [Bar(i * HOUR, 1, 1, 1, 1, 1) for i in ends], 0)
+    assert measure(store, "XRP", load(None)).history_years == pytest.approx(1.5)

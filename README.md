@@ -1,8 +1,8 @@
 # CryptonianSignal
 
 Research tools for the perpetual-style crypto futures listed on Coinbase Derivatives: BTC, ETH and 21
-smaller coins, from SOL and XRP to ZEC. The goal is to find out honestly whether any simple strategy survives its costs. Signals and an
-Android app come later, and only if something does.
+smaller coins, from SOL and XRP to ZEC. The goal is to find out honestly whether any simple strategy
+survives its costs. Signals and an Android app come later, and only if something does.
 
 **Status: Phase 1 of 5. No strategy has been tested, so there is no evidence of an edge.**
 

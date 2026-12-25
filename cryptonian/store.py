@@ -66,8 +66,8 @@ class Store:
         with self.db:
             self.db.execute("INSERT OR REPLACE INTO fetched VALUES(?,?)", (product, since))
 
-    def first_candle(self, product: str) -> Optional[int]:
-        return self.db.execute("SELECT min(start) FROM candles WHERE product=?", (product,)).fetchone()[0]
+    def candle_count(self, product: str) -> int:
+        return self.db.execute("SELECT count(*) FROM candles WHERE product=?", (product,)).fetchone()[0]
 
     def save_snapshot(self, s: Snapshot) -> None:
         with self.db:
