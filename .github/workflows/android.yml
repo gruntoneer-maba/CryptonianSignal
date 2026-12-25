@@ -17,12 +17,19 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+          cache: gradle  # Maven Central limits how often shared machines may download
+          cache-dependency-path: android/**/*.gradle
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - name: Build and check
         working-directory: android
-        run: ./gradlew :app:assembleDebug :app:lintDebug --console=plain
+        run: |
+          for wait in 30 90 0; do  # downloads only: a refused one succeeds a little later
+            ./gradlew :app:dependencies --configuration debugRuntimeClasspath --console=plain > /dev/null && break
+            sleep "$wait"
+          done
+          ./gradlew :app:assembleDebug :app:lintDebug --console=plain
       - name: Let the emulator use hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
