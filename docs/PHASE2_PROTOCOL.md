@@ -2,8 +2,13 @@
 
 **Status: APPROVED by the owner on 25 December 2026, before any strategy was run. In force.**
 
-Changed by the owner later the same day, still before any real price was used: daily candles were dropped, which
-halves the settings from 48 to 24. On made-up prices, daily settings traded too rarely to be judged.
+Changed by the owner later the same day, still before any real price was used:
+
+- Daily candles were dropped, which halves the settings from 48 to 24. On made-up prices, daily settings traded too
+  rarely to be judged.
+- Line 7 now estimates luck as if no attempt had an edge, instead of from the spread between the attempts. This
+  **loosens** the line. The old way rejected even strong edges planted in made-up prices.
+  [Details](PHASE2_EVALUATION.md)
 
 The point of writing this first is that nobody can move the goalposts after seeing a result. From
 now on, a change here means starting again with a fresh holdout.
@@ -64,7 +69,7 @@ A strategy must pass **every** line, measured on walk-forward test years only, a
 | 4 | Expectancy for each trade | At least +0.10 of the amount risked |
 | 5 | Profit factor | At least 1.2 |
 | 6 | Number of test trades | At least 100, and at least 40 for each direction that is to be used |
-| 7 | Deflated Sharpe ratio, counting all variants | At least 95% |
+| 7 | Deflated Sharpe ratio, counting all variants, with luck estimated as if none had an edge | At least 95% |
 | 8 | Sharpe ratio against cash, spot BTC and the simple trend rule at equal risk | Higher than all three |
 | 9 | Maximum drawdown | Below 10%, so the emergency stop is never reached |
 | 10 | Chance of a 10% drawdown in the next 100 trades | At most 5% |

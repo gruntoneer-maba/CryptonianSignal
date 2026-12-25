@@ -58,19 +58,20 @@ Eight-coin markets over the full calendar, all four strategies on 4h candles. **
 
 | Made-up market | Strategy tests | Passed |
 |---|---|---|
-| Four without any edge | 16 | 0 |
+| Twelve without any edge | 48 | 0 |
 | Four with a small planted trend | 16 | 0 |
-| Four with a stronger planted trend | 16 | 0 |
+| Four with a stronger planted trend | 16 | 4 |
 
-The first row is what the rules are for. The other two show their price. A small real edge would almost certainly be
-rejected, because six years are too short to tell it from luck.
+The first row is what the rules are for. Zero of 48 is good, but it cannot prove that the true rate is zero. The other
+two rows show the price. A small real edge would almost certainly be rejected, because six years are too short to tell
+it from luck. Even a stronger one was missed 12 times out of 16.
 
-The third row is a problem with **line 7**. In 10 of those 16 tests, line 7 was the only failure on BTC and ETH, even at a Sharpe
-ratio of 2.3 over six years. The published formula estimates luck from the spread between all attempts. If one idea works
-and another does not, that spread is large for a good reason, and the formula mistakes it for luck.
+**How line 7 estimates luck.** The published formula uses the spread between all attempts. If one idea works and another
+does not, that spread is large for a good reason, and the formula mistakes it for luck. With it, all 16 tests in the
+third row failed, and in 10 of them line 7 was the only failure on BTC and ETH.
 
-The program also supports a second estimate, which assumes that no attempt has an edge and uses only the length of
-the test. It asks for a Sharpe ratio of about 1.5 over six years with 24 attempts. If all 24 were worthless and unrelated, one would get
-there by luck about once in 300 full tests. With it, 6 of the 16 tests in the third row pass lines 1 to 12, and none in the first two rows do.
-
-**The published formula stays in force unless the owner chooses otherwise, before any real price is used.**
+The owner therefore chose a second estimate on 25 December 2026, before any real price was used. It assumes that no attempt
+has an edge and uses only the length of the test. It asks for a Sharpe ratio of about 1.5 over six years with 24 attempts.
+If all 24 were worthless and unrelated, one would get there by luck about once in 300 full tests. The table shows the results with
+this estimate. It is the looser of the two, so line 7 matters more: in one market without an edge, it was the
+only line that stopped a strategy on BTC and ETH. That strategy reached 39%, and the line asks for 95%.

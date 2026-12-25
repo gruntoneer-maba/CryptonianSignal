@@ -98,7 +98,7 @@ def test_line_7_two_ways_to_measure_luck():
     assert published < 0.95 < no_edge
     # The second way does not depend on how different the attempts are, only on how many there were.
     assert no_edge == judge.deflated(values, [0.0] * 24, 24, luck="no edge") > judge.deflated(values, mixed, 5_000, luck="no edge")
-    assert judge.LUCK == "published"
+    assert judge.LUCK == "no edge"        # chosen by the owner before any real price was used
 
 
 @pytest.mark.parametrize("name", ["cash", "spot BTC", "simple trend"])
