@@ -146,9 +146,11 @@ def run(apk):
     wait("records again after an update, without opening the app", grew(n))
 
     n = passes()[0]
-    adb("reboot")
-    adb("wait-for-device")
-    wait("restarted", lambda: shell("getprop sys.boot_completed", check=False).strip() == "1", 240)
+    boot = "cat /proc/sys/kernel/random/boot_id"
+    before = shell(boot).strip()
+    adb("reboot")  # returns before the phone goes down, so look for a new boot, not just a finished one
+    wait("restarted", lambda: shell(boot, check=False).strip() not in ("", before)
+         and shell("getprop sys.boot_completed", check=False).strip() == "1", 240)
     adb("root")
     adb("wait-for-device")
     wait("records again after a restart, without opening the app", grew(n), 240)
