@@ -5,7 +5,8 @@ smaller coins from SOL and XRP to ZEC, and gold-backed PAXG. The goal is to find
 any simple strategy survives its costs. Signals and an Android app come later, and only if something
 does.
 
-**Status: Phase 1 of 5. No strategy has been tested, so there is no evidence of an edge.**
+**Status: preparing Phase 2 of 5. Four strategies are written but have run on made-up prices only, so there
+is no evidence of an edge.**
 
 This software never places orders, holds funds or asks for an API key. It is not financial advice.
 Futures can lose more than you expect, and quickly.
@@ -19,6 +20,7 @@ Futures can lose more than you expect, and quickly.
 | `coinbase` `store` `recorder` `health` `sessions` | Read-only market data, stored in UTC, with gap, bad-tick, stale-feed and contract-change checks |
 | `strategy` `backtest` `causality` | One strategy interface for backtest, paper and live, and a check that no strategy sees the future |
 | `stress` `metrics` `validation` | Gaps, outages, funding spikes, ruin, walk-forward windows, a holdout that opens once, and a count of every variant tried |
+| `strategies` `rehearsal` | The four Phase 2 strategies with their 48 fixed settings, and a dress rehearsal on made-up prices |
 | `universe` | Which coins are liquid enough to test, and what one contract costs |
 | `benchmarks` `regime` `proxy` `rolls` | What a strategy must beat, market conditions, spot-against-futures comparison, and joining dated contracts |
 
@@ -35,6 +37,7 @@ python -m cryptonian smoke --contract BTC --data NATIVE   # random trades, to ch
 python -m cryptonian size --contract ETH --direction long --entry 2000 --stop 1900 --equity-eur 10000 --eurusd 1.1
 python -m cryptonian universe --eurusd 1.1   # liquidity checks, contract value, smallest account
 python -m cryptonian calibrate # use recorded spreads and margins instead of placeholders
+python -m cryptonian rehearse  # all Phase 2 settings on made-up prices, a few minutes
 python -m cryptonian record    # save funding and open interest every minute
 ```
 
@@ -42,6 +45,7 @@ Tests: `pip install pytest`, then `python -m pytest`.
 
 - [The recorder, and how to install it](docs/RECORDER.md)
 - [Approved pass and fail rules for Phase 2](docs/PHASE2_PROTOCOL.md)
+- [The Phase 2 strategies and their fixed settings](docs/PHASE2_STRATEGIES.md)
 
 ## Rules the backtester follows
 
