@@ -4,7 +4,8 @@ import pytest
 
 from cryptonian import cli
 from cryptonian.bars import HOUR, Bar
-from cryptonian.config import build_market, load
+from cryptonian.config import build_market, costs_for, load, proxy_terms
+from cryptonian.health import check_series
 from cryptonian.store import Store
 from cryptonian.contracts import CONTRACTS
 from tests.sim import T0
@@ -75,3 +76,32 @@ def test_coin_flip_run_reconciles_and_is_labelled_as_plumbing(tmp_path, capsys):
     code = cli.main(["--db", str(db), "smoke", "--contract", "ETH", "--data", "NATIVE", "--equity", "50000", "--seeds", "2"])
     out = capsys.readouterr().out
     assert code == 0 and "PLUMBING" in out and "accounts reconcile" in out
+
+
+def test_old_proxy_prices_carry_todays_costs_in_proportion():
+    # At 50,000 a BTC contract pays 0.05% + 0.12/500 = 7.4 bps a side. At 500 the contract would be
+    # worth 5 dollars, and a fixed 0.12 would wrongly cost 245 bps.
+    spec, costs = proxy_terms(CONTRACTS["BTC"], costs_for("BTC", load(None)), reference_price=50_000)
+    for price in (500, 50_000):
+        assert costs.fee(spec, 1, price) / spec.notional(price) == pytest.approx(0.00074)
+    # spread 2 + slippage 1 + half of a 5-dollar tick at 50,000 (0.5 bps) = 3.5 bps
+    assert costs.fill(spec, +1, 500.0) == pytest.approx(500 * 1.00035, abs=1e-3)
+
+
+def test_proxy_market_uses_the_latest_contract_price_as_reference(tmp_path):
+    store = Store(tmp_path / "d.sqlite")
+    store.save_candles("BTC-USD", [Bar(T0 + i * HOUR, 500, 500, 500, 500, 1) for i in range(5)], 0)
+    with pytest.raises(ValueError):
+        build_market(store, "BTC", "PROXY", load(None))
+    store.save_candles("BIP-20DEC30-CDE", [Bar(T0, 50_000, 50_000, 50_000, 50_000, 1)], 0)
+    m = build_market(store, "BTC", "PROXY", load(None))
+    assert m.costs.fee(m.spec, 1, 500) / m.spec.notional(500) == pytest.approx(0.00074)
+
+
+def test_known_misprints_are_left_out_of_the_proxy_and_show_up_as_gaps(tmp_path):
+    store, bad = Store(tmp_path / "d.sqlite"), 1_492_297_200  # BTC-USD, 2017-04-15 23:00 UTC
+    store.save_candles("BTC-USD", [Bar(bad + i * HOUR, 9, 9, 9, 9, 1) for i in range(-3, 4)], 0)
+    store.save_candles("BIP-20DEC30-CDE", [Bar(T0, 50_000, 50_000, 50_000, 50_000, 1)], 0)
+    m = build_market(store, "BTC", "PROXY", load(None))
+    assert bad not in [b.start for b in m.bars] and len(m.bars) == 6
+    assert "GAP" in [i.code for i in check_series(m.bars, HOUR)]

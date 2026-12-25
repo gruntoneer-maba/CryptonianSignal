@@ -118,6 +118,7 @@ class LossGuard:
 
     def update(self, ts: int, equity: float) -> Optional[str]:
         """Record equity. Returns the limit that was newly hit, if any."""
+        self.blocked(ts)  # clears a cooldown that has ended
         if _day(ts) != self.day:
             self.day, self.day_open = _day(ts), self.last
         if _week(ts) != self.week:

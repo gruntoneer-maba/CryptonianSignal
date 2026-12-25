@@ -8,10 +8,11 @@ from __future__ import annotations
 import copy
 import json
 from pathlib import Path
-from typing import Any, Dict, Optional, Union
+from dataclasses import replace
+from typing import Any, Dict, Optional, Tuple, Union
 
 from .backtest import Market
-from .contracts import CONTRACTS, SPOT_PROXY
+from .contracts import CONTRACTS, SPOT_PROXY, ContractSpec
 from .costs import CostModel
 from .funding import ConstantFunding, RecordedFunding, estimate_from_closes
 from .margin import MarginModel
@@ -34,6 +35,14 @@ DEFAULTS: Dict[str, Any] = {
     },
     "close_out_ratio": 0.66,                              # the stricter of two levels Coinbase mentions
     "assumed_funding_per_hour": 0.0000125,                # about 11% a year, paid by longs only
+}
+
+# Spot candles whose prints contradict the hours on both sides, all just after exchange outages.
+# Found by the health check and confirmed by hand. They become gaps, which block signals for a day.
+# Real crashes, such as March 2020 or the ETH flash crash of June 2017, are kept.
+MISPRINTS = {
+    "BTC-USD": (1_488_326_400, 1_492_297_200),   # 2017-03-01 00:00, 2017-04-15 23:00 UTC
+    "ETH-USD": (1_488_326_400, 1_492_297_200),
 }
 
 
@@ -64,11 +73,27 @@ def margin_for(underlying: str, cfg: Dict[str, Any]) -> MarginModel:
     return MarginModel(cfg[underlying]["margin_long"], cfg[underlying]["margin_short"], cfg["close_out_ratio"])
 
 
+def proxy_terms(spec: ContractSpec, costs: CostModel, reference_price: float) -> Tuple[ContractSpec, CostModel]:
+    """Turn fixed-dollar costs into a percentage at today's price, for prices from years ago.
+
+    A 5-dollar tick and a fixed fee per contract are small at 50,000 and absurd at 500. The contract
+    did not exist then, so the fair question is what the trade would cost in proportion today.
+    One side effect: contracts are tiny at old prices, so whole-contract rounding is understated.
+    Only NATIVE data tests that properly.
+    """
+    fixed = costs.fee_per_contract / spec.notional(reference_price)
+    rounding = 0.5 * spec.tick / reference_price * 10_000
+    return (replace(spec, tick=0.0001),
+            replace(costs, fee_rate=costs.fee_rate + fixed, fee_per_contract=0.0,
+                    half_spread_bps=costs.half_spread_bps + rounding))
+
+
 def build_market(store: Store, underlying: str, data: str, cfg: Dict[str, Any], start: int = 0,
                  end: int = 1 << 60) -> Market:
     """`data` is NATIVE (the contract itself) or PROXY (Coinbase spot). They are never joined."""
     spec = CONTRACTS[underlying]
     assumed = ConstantFunding(cfg["assumed_funding_per_hour"])
+    costs = costs_for(underlying, cfg)
     spot = store.candles(SPOT_PROXY[underlying], start, end)
     if data == "NATIVE":
         bars = store.candles(spec.product_id, start, end)
@@ -77,11 +102,15 @@ def build_market(store: Store, underlying: str, data: str, cfg: Dict[str, Any], 
         label, reference = "NATIVE " + spec.product_id, spot
     elif data == "PROXY":
         # The future is closed for an hour a week, so its proxy must not trade then either.
-        bars = [b for b in spot if not in_weekly_closure(b.start)]
+        bars = [b for b in spot if not in_weekly_closure(b.start) and b.start not in MISPRINTS[SPOT_PROXY[underlying]]]
         funding, reference = assumed, None
+        last = store.last_candle(spec.product_id)
+        if last is None:
+            raise ValueError("the proxy needs at least one candle of the real contract to scale its costs")
+        spec, costs = proxy_terms(spec, costs, store.candles(spec.product_id, last)[0].close)
         label = "PROXY %s spot for %s" % (SPOT_PROXY[underlying], spec.product_id)
     else:
         raise ValueError("data must be NATIVE or PROXY")
     if not bars:
         raise ValueError("no stored candles for %s %s; run the fetch command first" % (underlying, data))
-    return Market(spec, bars, costs_for(underlying, cfg), funding, margin_for(underlying, cfg), label, reference=reference)
+    return Market(spec, bars, costs, funding, margin_for(underlying, cfg), label, reference=reference)

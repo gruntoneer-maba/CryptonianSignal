@@ -49,3 +49,9 @@ def test_closure_moves_to_thursday_when_friday_is_a_holiday():
     assert in_weekly_closure(ts(2026, 12, 24, 22)) is True    # Christmas Day is a Friday
     assert in_weekly_closure(ts(2026, 12, 25, 22)) is False
     assert in_weekly_closure(ts(2026, 4, 2, 21)) is True      # Good Friday 2026 is 3 April
+
+
+def test_juneteenth_does_not_move_the_closure():
+    # Seen in the recorded candles: the contracts closed on Friday 19 June 2026 itself.
+    assert in_weekly_closure(ts(2026, 6, 19, 21)) is True
+    assert in_weekly_closure(ts(2026, 6, 18, 21)) is False

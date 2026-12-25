@@ -2,6 +2,7 @@
 
 It moves to Thursday when Friday is an exchange holiday. The holiday list below is the usual US
 market calendar, worked out by rule. It is an ASSUMPTION: Coinbase publishes its own calendar.
+Juneteenth is left out because the contracts closed on that Friday itself in 2026.
 """
 from __future__ import annotations
 
@@ -27,7 +28,7 @@ def _holiday_friday(friday: dt.date) -> bool:
     if friday == _easter(friday.year) - dt.timedelta(days=2):
         return True
     saturday = friday + dt.timedelta(days=1)
-    fixed = {(6, 19), (7, 4), (12, 25)}
+    fixed = {(7, 4), (12, 25)}
     if (friday.month, friday.day) in fixed | {(1, 1)}:
         return True
     return (saturday.month, saturday.day) in fixed  # a Saturday holiday is observed on Friday

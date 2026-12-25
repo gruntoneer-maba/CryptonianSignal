@@ -71,7 +71,7 @@ class ExperimentLog:
                now: Optional[int] = None) -> None:
         key = (strategy, json.dumps(params, sort_keys=True), dataset)
         with self.db:
-            self.db.execute("INSERT INTO experiments VALUES(?,?,?,?,?) ON CONFLICT DO UPDATE SET "
+            self.db.execute("INSERT INTO experiments VALUES(?,?,?,?,?) ON CONFLICT(strategy, params, dataset) DO UPDATE SET "
                             "daily_sharpe=excluded.daily_sharpe", key + (daily_sharpe, now or int(time.time())))
 
     def trials(self) -> int:

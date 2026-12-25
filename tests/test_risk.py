@@ -117,3 +117,11 @@ def test_ten_percent_drawdown_from_the_peak_halts_for_good():
     g.update(3_600, 12_000)
     assert g.update(40 * DAY, 10_800) == "DRAWDOWN_HALT"
     assert g.blocked(4_000 * DAY) == "DRAWDOWN_HALT"
+
+
+def test_a_second_daily_loss_after_the_first_cooldown_is_also_caught():
+    g = LossGuard(L, 10_000, start=0)
+    assert g.update(3_600, 9_890) == "DAILY_LOSS_LIMIT"
+    g.update(10 * DAY, 9_890)  # nothing asked blocked() in between
+    assert g.update(10 * DAY + 3_600, 9_780) == "DAILY_LOSS_LIMIT"
+    assert g.blocked(10 * DAY + 7_200) == "DAILY_LOSS_LIMIT"

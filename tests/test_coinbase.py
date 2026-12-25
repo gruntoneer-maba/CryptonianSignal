@@ -72,3 +72,10 @@ def test_a_reply_without_prices_is_an_error_not_a_zero():
     fake.products["BIP-20DEC30-CDE"] = {"product_id": "BIP-20DEC30-CDE"}
     with pytest.raises(DataError):
         client(fake).snapshot("BIP-20DEC30-CDE")
+
+
+def test_a_malformed_candle_reply_is_a_data_error():
+    fake = FakeCoinbase()
+    c = CoinbasePublic(transport=lambda url: ({"candles": [{"start": "x"}]}, 0), clock=lambda: fake.now, sleep=lambda s: None)
+    with pytest.raises(DataError):
+        c.candles("BTC-USD", 0, 2 * HOUR)

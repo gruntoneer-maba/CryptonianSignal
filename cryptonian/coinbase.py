@@ -87,8 +87,12 @@ class CoinbasePublic:
         while t < end:
             stop = min(t + MAX_CANDLES * HOUR, end)
             reply, _ = self._get("/products/%s/candles" % product_id, granularity="ONE_HOUR", start=t, end=stop - 1)
-            for c in reply.get("candles", []):
-                b = Bar(int(c["start"]), *(float(c[k]) for k in ("open", "high", "low", "close", "volume")))
+            try:
+                bars = [Bar(int(c["start"]), *(float(c[k]) for k in ("open", "high", "low", "close", "volume")))
+                        for c in reply["candles"]]
+            except (KeyError, TypeError, ValueError) as e:
+                raise DataError("unexpected candles for %s: %r" % (product_id, e)) from e
+            for b in bars:
                 if start <= b.start < end and b.start + HOUR <= now:
                     found[b.start] = b
             t = stop
