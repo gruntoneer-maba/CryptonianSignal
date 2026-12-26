@@ -3,7 +3,7 @@ import { useState } from "preact/hooks";
 import { fromBase64 } from "../backup";
 import { EngineError, native } from "../engine";
 import { eur, moment, plain, price } from "../format";
-import { problem, t } from "../i18n";
+import { problem, t, type Key } from "../i18n";
 import { useMe } from "../me";
 import { attempt, Button, changed, Chip, Confirm, Fact, Facts, Field, go, Loaded, Notice, sayKey, Section, Side, useView } from "../ui";
 import { set } from "./Settings";
@@ -71,7 +71,7 @@ function Shown({ d }: { d: any }) {
           </>}
         </Facts>
         {!f && !missing.futures && <p class="quiet">{t("futures_none")}</p>}
-        {(["cash", "futures"] as const).filter((x) => missing[x]).map((x) => <Notice key={x} kind="warn" title={t(x === "cash" ? "cash_hidden" : "futures_hidden")} text={problem(new EngineError(missing[x]))} />)}
+        {(["cash", "futures", "spot"] as const).filter((x) => missing[x]).map((x) => <Notice key={x} kind="warn" title={t((x + "_hidden") as Key)} text={problem(new EngineError(missing[x]))} />)}
         {usable && Math.abs(usable - (d.setting_eur ?? 0)) > 0.01 * usable && <div class="buttons"><Button onClick={() => set("equity_eur", usable)}>{t("account_use", { x: eur(usable) })}</Button></div>}
       </Section>
       <Section title={t("account_positions")}>

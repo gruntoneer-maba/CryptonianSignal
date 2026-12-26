@@ -11,6 +11,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from . import account as own
 from . import desk as d
+from . import spot
 from .backtest import Signal
 from .bars import DAY, HOUR, Bar, resample
 from .contracts import CONTRACTS
@@ -24,6 +25,7 @@ from .risk import assumed_gap, loss_per_contract
 from .scene import PAPER_USD, REAL, STALE, Scene, made_up, real
 from .sessions import in_weekly_closure
 from .store import Store
+from .spikes import EXITS, RISES, RULES, after_costs, break_even, first_stop
 from .strategies import GRIDS
 from .universe import QUOTE_DAYS
 
@@ -32,14 +34,17 @@ PAPER_NEEDS = {"days": 56, "signals": 30}
 IDEAS = ("A-trend", "B-breakout", "C-pullback", "D-crowded", "E-basis", "F-squeeze")
 
 
-NO_MARKET = ("settings", "change", "backup", "restore", "forget", "own_account", "journal_note")  # these must answer at once
+NO_MARKET = ("settings", "change", "backup", "restore", "forget", "own_account", "journal_note", "spot_market", "spikes", "practise")  # these must answer at once
+SPOT_TRADE = ("spot_plan", "spot_buy")   # and these soon
 
 
 def get_scene(recording: Store, desk: Desk, clock: Optional[float] = None, view: str = "") -> Scene:
     clock = time.time() if clock is None else clock
-    if view in NO_MARKET:
-        return Scene(REAL, int(clock) // HOUR * HOUR, int(clock), None, {}, {}, {})
-    return made_up(int(clock // DAY)) if desk.get("set.demo", False) else real(recording, desk, clock)
+    demo = desk.get("set.demo", False)
+    if view in NO_MARKET or view in SPOT_TRADE and not demo:
+        fx = desk.get("eurusd") if view in SPOT_TRADE else None
+        return Scene(REAL, int(clock) // HOUR * HOUR, int(clock), fx["rate"] if fx else None, {}, {}, {})
+    return made_up(int(clock // DAY)) if demo else real(recording, desk, clock)
 
 
 # Shared pieces -------------------------------------------------------------------------------------
@@ -472,6 +477,70 @@ def own_account(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Di
             "setting_eur": desk.settings(s.clock)["equity_eur"], "from_coinbase": sum(1 for e in desk.entries() if e.get("coinbase"))}
 
 
+# Coinbase spot ------------------------------------------------------------------------------------
+def spot_market(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    """The coins that are watched for spikes, with what a small round trip in each costs."""
+    known, costs, fee = desk.get("spot.list"), desk.get("spot.costs", {}), spot.fee(desk)
+    rows = []
+    for c in (known or {"coins": []})["coins"]:
+        book = (costs.get(c["coin"]) or {}).get("share")
+        rows.append(dict(c, book=book, even=None if book is None else break_even(book, fee["share"]), sold_in=spot.sold_in(desk, c["coin"]),
+                         dear=book is not None and book > spot.DEAR, unknown=book is None))
+    return {"label": REAL, "ts": known and known["ts"], "rows": rows, "fee": fee, "size": spot.TRIAL_USD, "least_day_usd": RULES.least_day_usd}
+
+
+def spikes(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    """How well the watch works, and what it has seen."""
+    fast, now = desk.get("fast"), s.clock
+    if fast:
+        since = max(fast["since"], now - DAY)
+        if fast["last"] and not fast.get("paused") and now - fast["last"] > 60:       # it is away right now
+            fast["gaps"] = fast["gaps"] + [[fast["last"], now - fast["last"]]]
+        away = [min(b, g[0] + g[1]) - max(since, g[0]) for g in fast["gaps"] for b in (now,) if g[0] + g[1] > since]
+        fast = {"last": fast["last"], "paused": bool(fast.get("paused")), "coins": fast["coins"], "since": since,
+                "share": max(0.0, 1 - sum(away) / max(1.0, now - since)), "longest": max(away, default=0.0)}
+    settings = desk.settings(now)
+    return {"on": settings["spikes"], "fast": fast, "practice": desk.get("fast.practice"), "rows": desk.spikes(now - 30 * DAY, 50), "rules": RULES._replace(rise=settings["spike_rise"])._asdict(),
+            "rises": RISES, "exits": {k: v._asdict() for k, v in EXITS.items()}, "watched": len((desk.get("spot.list") or {"coins": []})["coins"]), "fee": spot.fee(desk),
+            "budget": settings["spot_budget_usd"], "now": now}
+
+
+def practise(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    """One practice alert, a minute from now, so that the owner can put the phone away first."""
+    if not desk.settings(s.clock)["spikes"]:
+        raise Refused("SPIKES_ARE_OFF")
+    desk.put("fast.practice", {"at": time.time() + 60})
+    return {}
+
+
+def spot_plan(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    """What a purchase of this coin would risk and cost, before the owner writes it down."""
+    name = a.get("coin")
+    c = next((x for x in (desk.get("spot.list") or {"coins": []})["coins"] if x["coin"] == name), None)
+    seen = next((x for x in desk.spikes(s.clock - 30 * DAY, 500) if x["coin"] == name and a.get("spike") in (None, x["id"])), None)
+    if not c and not seen:
+        raise Refused("NO_SUCH_COIN")
+    settings, fee = desk.settings(s.clock), spot.fee(desk)
+    book = seen["cost"] if seen and seen["cost"] is not None else (desk.get("spot.costs", {}).get(name) or {}).get("share")
+    exits = {k: dict(v._asdict(), loss=-after_costs(first_stop(1.0, v) - 1, book or 0.0, fee["share"]), most={m: spot.most(desk, s.clock, m, book or 0.0, k) for m in ("paper", "real")})
+             for k, v in EXITS.items()}
+    return {"coin": name, "row": c, "spike": seen, "book": book, "even": break_even(book or 0.0, fee["share"]), "fee": fee, "sold_in": spot.sold_in(desk, name), "exits": exits,
+            "exit": settings["spike_exit"], "budget": settings["spot_budget_usd"], "halt": {m: guard(s, desk, m)[0] for m in ("paper", "real")}, "read_only": s.journal is not None}
+
+
+def spot_buy(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    _own(s)
+    if a.get("money") not in ("paper", "real"):
+        raise Refused("BAD_MONEY")
+    if not s.eurusd:
+        raise Refused("NO_EXCHANGE_RATE")
+    plan = spot_plan(s, desk, recording, a)
+    if a.get("exit_rule") not in EXITS:
+        raise Refused("BAD_ENTRY")
+    return {"id": d.buy_spot(desk, a["coin"], a.get("price"), a.get("usd"), a["money"], a["exit_rule"], plan["spike"] and plan["spike"]["id"], s.clock, s.eurusd,
+                             plan["budget"], plan["exits"][a["exit_rule"]]["most"][a["money"]], plan["halt"][a["money"]])}
+
+
 # Settings -----------------------------------------------------------------------------------------
 def settings(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
     fx = desk.get("eurusd")
@@ -503,7 +572,7 @@ def forget(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[st
 
 VIEWS: Dict[str, Callable[[Scene, Desk, Store, Dict[str, Any]], Dict[str, Any]]] = {f.__name__: f for f in (
     today, board, signal, market, coin, calculate, strategies, performance, journal, journal_add, journal_stop, journal_note, journal_close,
-    journal_delete, own_account,
+    journal_delete, own_account, spot_market, spikes, practise, spot_plan, spot_buy,
     reviewed, settings, change, backup, restore, forget)}
 
 

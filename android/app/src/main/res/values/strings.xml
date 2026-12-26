@@ -12,6 +12,7 @@
     <string name="channel_warnings">Warnings</string>
     <string name="channel_alerts">Signals and alerts</string>
     <string name="channel_alerts_quiet">Alerts during quiet hours</string>
+    <string name="channel_spikes">Spikes and coins you bought</string>
     <string name="test_title">Test alert</string>
     <string name="test_text">Alerts on this phone work.</string>
 </resources>

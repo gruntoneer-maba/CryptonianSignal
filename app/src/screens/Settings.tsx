@@ -2,7 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import { BackupError, fromBase64, seal, toBase64, unseal, SHORTEST_PASSWORD } from "../backup";
 import { ask, EngineError, native } from "../engine";
-import { eur, moment, percent, times, typed } from "../format";
+import { eur, moment, percent, plain, times, typed } from "../format";
 import { code, problem, t, type Key } from "../i18n";
 import { useMe, type Values } from "../me";
 import { attempt, Button, changed, Choice, Confirm, Field, go, Notice, say, sayKey, Section, Sheet, Switch } from "../ui";
@@ -50,7 +50,7 @@ const SHARES: [keyof Values & string, Key, number][] = [["risk_per_trade", "risk
 function Limits() {
   const { values, caps } = useMe();
   const [editing, setEditing] = useState("");
-  const show = (key: string, x: number | null) => (key === "equity_eur" ? (x === null ? t("not_set") : eur(x)) : key === "max_leverage" ? times(x) : percent(x, key === "risk_per_trade" ? 2 : 1));
+  const show = (key: string, x: number | null) => (key === "equity_eur" ? (x === null ? t("not_set") : eur(x)) : key === "spot_budget_usd" ? (x === null ? t("not_set") : "$" + plain(x, 0)) : key === "max_leverage" ? times(x) : percent(x, key === "risk_per_trade" ? 2 : 1));
   const row = (key: string, name: Key) => {
     const wait = values.pending[key], cap = caps[key];
     return (
@@ -63,15 +63,15 @@ function Limits() {
   return (
     <Section title={t("s_account")}>
       <p class="quiet">{t("s_account_text")}</p>
-      <ul class="rows">{row("equity_eur", "equity")}{SHARES.map(([k, name]) => row(k, name))}</ul>
-      {editing && <EditLimit key={editing} id={editing} name={editing === "equity_eur" ? "equity" : SHARES.find((s) => s[0] === editing)![1]} onClose={() => setEditing("")} />}
+      <ul class="rows">{row("equity_eur", "equity")}{row("spot_budget_usd", "spot_budget")}{SHARES.map(([k, name]) => row(k, name))}</ul>
+      {editing && <EditLimit key={editing} id={editing} name={editing === "equity_eur" ? "equity" : editing === "spot_budget_usd" ? "spot_budget" : SHARES.find((s) => s[0] === editing)![1]} onClose={() => setEditing("")} />}
     </Section>
   );
 }
 
-function EditLimit({ id, name, onClose }: { id: string; name: Key; onClose: () => void }) {
+export function EditLimit({ id, name, onClose }: { id: string; name: Key; onClose: () => void }) {
   const { values, caps } = useMe();
-  const share = id !== "equity_eur" && id !== "max_leverage", scale = share ? 100 : 1, now = (values as any)[id] as number | null;
+  const share = id !== "equity_eur" && id !== "max_leverage" && id !== "spot_budget_usd", scale = share ? 100 : 1, now = (values as any)[id] as number | null;
   const [text, setText] = useState(now === null ? "" : String(Math.round(now * scale * 1e6) / 1e6));
   const cap = caps[id];
   const save = async () => { const x = typed(text); if (await set(id, x === null ? null : x / scale)) onClose(); };

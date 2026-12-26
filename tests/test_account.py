@@ -1,4 +1,5 @@
 """A stand-in for Coinbase's private account addresses. Field names follow Coinbase's documentation, all values are made up."""
+import gzip
 import io
 import json
 import urllib.error
@@ -8,7 +9,7 @@ import pytest
 
 from cryptonian import account as own
 from cryptonian import desk as d
-from cryptonian import watch
+from cryptonian import spot, watch
 from cryptonian.account import Fill, trades
 from cryptonian.bars import DAY, HOUR
 from cryptonian.contracts import CONTRACTS
@@ -56,11 +57,17 @@ class Bank:
             return {"balance_summary": self.balance}
         if path == "cfm/positions":
             return {"positions": self.held}
+        if path == "transaction_summary":
+            return {"fee_tier": {"taker_fee_rate": "0.006", "maker_fee_rate": "0.004"}}
+        if path == "products":
+            assert q == {"product_type": "SPOT", "get_tradability_status": "true"}
+            return {"products": [{"base_currency_id": c, "quote_currency_id": q, "view_only": v} for c, q, v in (
+                ("PEPE", "USD", True), ("PEPE", "USDC", False), ("DOGE", "USD", True), ("DOGE", "USDC", True), ("SOL", "GBP", False), ("SOL", "EUR", False), ("SOL", "USDC", False))]}
         assert q["product_types"] == "FUTURE"
-        since = own._seconds(q["start_sequence_timestamp"])
+        since = own.seconds(q["start_sequence_timestamp"])
         if self.proof_before and since < self.proof_before:
             return {"fills": [], "cursor": "", "proof_token_required": True}
-        rows = [r for r in self.rows if own._seconds(r["trade_time"]) >= since][::-1]
+        rows = [r for r in self.rows if own.seconds(r["trade_time"]) >= since][::-1]
         at = int(q.get("cursor") or 0)
         return {"fills": rows[at:at + 2], "cursor": str(at + 2) if at + 2 < len(rows) else ""}
 
@@ -105,7 +112,7 @@ def test_the_first_use_of_a_bad_key_leaves_nothing_behind(filled, bank, monkeypa
     assert filled("own_account") == {"known": None}
 
 
-def test_only_five_addresses_can_be_read_and_nothing_is_ever_sent(bank):
+def test_only_seven_addresses_can_be_read_and_nothing_is_ever_sent(bank):
     for path in ("orders", "orders/batch_cancel", "portfolios/move_funds", "cfm/sweeps/schedule"):
         with pytest.raises(ValueError):
             own.Reader(Key().token, bank).get(path)
@@ -118,7 +125,8 @@ def test_the_request_is_a_get_and_a_redirect_is_not_followed(monkeypatch):
     class Reply:
         __enter__ = lambda self: self
         __exit__ = lambda self, *a: None
-        read = lambda self, *a: b"{}"
+        read = lambda self, *a: gzip.compress(b"{}")
+        headers = {"Content-Encoding": "gzip"}
     monkeypatch.setattr(own, "_open", lambda request, timeout: seen.append(request) or Reply())
     assert own.send(own.BASE + "accounts", "t") == {}
     assert seen[0].get_method() == "GET" and seen[0].data is None and seen[0].get_header("Authorization") == "Bearer t"
@@ -336,3 +344,24 @@ def test_open_trades_without_a_stop_raise_no_stop_alert(stores, bank):
     update(stores, bank)
     from cryptonian.scene import real
     assert not [a for a in watch.trade_alerts(real(*stores, NOW), stores[1], watch.Phone()) if ":stop:" in a[0]]
+
+
+# Spot ----------------------------------------------------------------------------------------------
+def test_the_account_says_once_a_day_what_it_may_trade_in_spot_and_for_which_fee(stores, bank):
+    desk = stores[1]
+    assert spot.fee(desk) == {"share": spot.FEE, "own": False} and spot.sold_in(desk, "PEPE") is None and spot.tradable(desk, "PEPE")
+    assert update(stores, bank) == ""
+    assert spot.fee(desk) == {"share": 0.006, "own": True}
+    assert spot.sold_in(desk, "PEPE") == ["USDC"] and spot.sold_in(desk, "SOL") == ["EUR", "USDC"] and not spot.tradable(desk, "DOGE")
+    bank.calls.clear()
+    assert update(stores, bank, NOW + HOUR) == "" and "products" not in bank.calls and spot.fee(desk)["own"]
+    assert update(stores, bank, NOW + DAY) == "" and "products" in bank.calls
+
+
+def test_when_the_spot_rights_are_hidden_the_rest_still_arrives_and_it_asks_again(stores, bank):
+    bank.fail = {"products": http(403)}
+    assert update(stores, bank) == ""
+    known = stores[1].get("account")
+    assert known["missing"] == {"spot": "ACCOUNT_NOT_SHOWN_403"} and known["cash"] and spot.fee(stores[1])["own"] and spot.tradable(stores[1], "DOGE")
+    bank.fail = {}
+    assert update(stores, bank, NOW + HOUR) == "" and stores[1].get("account")["missing"] == {} and not spot.tradable(stores[1], "DOGE")

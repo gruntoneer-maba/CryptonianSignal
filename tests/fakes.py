@@ -30,6 +30,7 @@ class FakeCoinbase:
         self.products = {"BIP-20DEC30-CDE": product(),
                          "ETP-20DEC30-CDE": product("ETP-20DEC30-CDE", "2000", "0.1", "0.5", root="ETH")}
         self.missing = set()
+        self.spot, self.bars, self.books = [], {}, {}
 
     def __call__(self, url):
         self.calls.append(url)
@@ -38,17 +39,29 @@ class FakeCoinbase:
         parts = urllib.parse.urlparse(url)
         q = dict(urllib.parse.parse_qsl(parts.query))
         server = self.now + self.server_offset
+        if q.get("granularity") == "ONE_MINUTE":
+            return {"candles": [dict(zip(("start", "low", "high", "open", "close", "volume"), map(str, b))) for b in self.bars.get(parts.path.split("/")[-2], ())
+                                if int(q["start"]) <= b[0] <= int(q["end"])][::-1]}, server
         if parts.path.endswith("/candles"):
             assert (int(q["end"]) - int(q["start"])) / HOUR < 350, "Coinbase refuses 350 or more"
             first = -(-int(q["start"]) // HOUR) * HOUR
             rows = [{"start": str(t), "open": "100", "high": "101", "low": "99", "close": "100.5", "volume": "7"}
                     for t in range(first, int(q["end"]) + 1, HOUR) if t <= self.now and t not in self.missing]
             return {"candles": rows[::-1]}, server
+        if parts.path.endswith("/product_book") and q["product_id"] in self.books:
+            return {"pricebook": {side: [{"price": str(p), "size": str(n)} for p, n in rows] for side, rows in self.books[q["product_id"]].items()}}, server
         if parts.path.endswith("/product_book"):
             return {"pricebook": {"product_id": q["product_id"], "time": "1970-01-12T13:46:40Z",
                                   "bids": [{"price": "99995", "size": "3"}, {"price": "99800", "size": "50"}],
                                   "asks": [{"price": "100005", "size": "4"}, {"price": "100300", "size": "60"}]}}, server
         if parts.path.endswith("/products"):
+            if q.get("product_type") == "SPOT":
+                return {"products": self.spot}, server
             wanted = [v for k, v in urllib.parse.parse_qsl(parts.query) if k == "product_ids"]
             return {"products": [self.products[w] for w in wanted if w in self.products]}, server
         return self.products[parts.path.rsplit("/", 1)[1]], server
+
+
+def spot_product(coin="PEPE", price="100", usd="5000000", **kw):
+    return dict({"product_id": coin + "-USD", "base_currency_id": coin, "quote_currency_id": "USD", "base_name": coin.title(), "price": price, "status": "online",
+                 "price_percentage_change_24h": "2", "approximate_quote_24h_volume": usd, "new_at": "1970-01-02T00:00:00.123456789Z", "view_only": False, "limit_only": False}, **kw)

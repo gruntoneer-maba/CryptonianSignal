@@ -13,6 +13,7 @@ dependencies = ["tzdata; platform_system == 'Windows'"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+live = ["websockets>=15"]                    # only cryptonian/fast.py, on a computer; the app brings its own
 
 [project.scripts]
 cryptonian = "cryptonian.cli:main"

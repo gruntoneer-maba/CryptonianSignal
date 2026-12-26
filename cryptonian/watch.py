@@ -1,7 +1,7 @@
 """The work done after each recording pass: fetch candles, replay paper trading, raise alerts, send emails.
 
 It runs after the recorder has saved its quotes and never touches the recording. Nothing here is urgent:
-strategies use 4h candles. An alert can still be late or missing, so it never replaces a stop order at the exchange.
+strategies use 4h candles. What is urgent is in fast.py. An alert can still be late or missing, so it never replaces a stop order at the exchange.
 """
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 
 from . import account as own
 from . import desk as d
+from . import spot
 from .app import active_signals, describe, guard, next_closure
 from .approved import APPROVED, Approved
 from .bars import DAY, HOUR
@@ -46,6 +47,14 @@ TEXTS = {
         "margin_title": "Margin on {coin} went up", "margin": "Overnight margin for your position is now {now}. It was {before} when you opened it.",
         "closure_title": "Trading pauses soon", "closure": "Coinbase closes these contracts for an hour from {time}. Your stop can't fill until it reopens.",
         "key_title": "Coinbase key deleted", "key": "The key in this app can now trade or move money, so the app deleted it. Delete it at Coinbase too, and create one that can only view.",
+        "spike_title": "{coin} is up {rise} in 5 minutes",
+        "spike": "Now {price}. {usd} traded in those 5 minutes, {times} times the usual. This is news, not a buy signal: buying spikes is not tested, and many fall back within minutes.",
+        "spike_costs": " It must rise another {even} just to pay both fees and the spread.", "spike_most": " Your limits allow at most ${most}.", "spike_none": " Your limits allow no purchase now.",
+        "spike_halt": " Your loss limit is in force: no new trades.",
+        "exit_STOP": "{coin} has fallen to your stop", "exit_TRAIL": "{coin} has turned back from its high", "exit_TARGET": "{coin} has reached your target", "exit_TIME": "Your hour in {coin} is over",
+        "exit_body": "Price {price}, you bought at {entry}. Selling now would leave about {left} after costs. The app can't sell for you: do it at Coinbase, then write it in the journal.",
+        "exit_paper": "Price {price}, bought at {entry} on paper. Selling now would leave about {left} after costs. Close it in the journal.",
+        "practice_title": "Practice spike alert", "practice": "This is a practice. It went the same way as a real spike alert. The spike screen shows how long it took.",
         "test_title": "Test alert", "test": "This is a test. Alerts from this phone work.",
         "footer": "Alerts can arrive late or not at all. They are not a stop order.",
     },
@@ -63,6 +72,14 @@ TEXTS = {
         "margin_title": "Marja pentru {coin} a crescut", "margin": "Marja peste noapte pentru poziția ta este acum {now}. Era {before} când ai deschis-o.",
         "closure_title": "Tranzacționarea se întrerupe în curând", "closure": "Coinbase închide aceste contracte pentru o oră de la {time}. Stopul tău nu se poate executa până la redeschidere.",
         "key_title": "Cheia Coinbase a fost ștearsă", "key": "Cheia din aplicație poate acum să tranzacționeze sau să mute bani, așa că aplicația a șters-o. Șterge-o și la Coinbase și creează una care poate doar să vadă.",
+        "spike_title": "{coin} a crescut cu {rise} în 5 minute",
+        "spike": "Acum {price}. În aceste 5 minute s-au tranzacționat {usd}, de {times} ori mai mult ca de obicei. Este o știre, nu un semnal de cumpărare: cumpărarea la salturi nu este testată, iar multe scad la loc în câteva minute.",
+        "spike_costs": " Trebuie să mai crească cu {even} doar ca să acopere ambele comisioane și spreadul.", "spike_most": " Limitele tale permit cel mult ${most}.", "spike_none": " Limitele tale nu permit nicio cumpărare acum.",
+        "spike_halt": " Limita ta de pierdere este activă: fără tranzacții noi.",
+        "exit_STOP": "{coin} a scăzut la stopul tău", "exit_TRAIL": "{coin} s-a întors de la maxim", "exit_TARGET": "{coin} a atins ținta ta", "exit_TIME": "Ora ta în {coin} s-a încheiat",
+        "exit_body": "Preț {price}, ai cumpărat la {entry}. O vânzare acum ar lăsa circa {left} după costuri. Aplicația nu poate vinde în locul tău: vinde la Coinbase, apoi notează în jurnal.",
+        "exit_paper": "Preț {price}, cumpărat la {entry} pe hârtie. O vânzare acum ar lăsa circa {left} după costuri. Închide tranzacția în jurnal.",
+        "practice_title": "Alertă de salt, exercițiu", "practice": "Acesta este un exercițiu. A mers pe același drum ca o alertă reală. Ecranul salturilor arată cât a durat.",
         "test_title": "Alertă de test", "test": "Acesta este un test. Alertele de pe acest telefon funcționează.",
         "footer": "Alertele pot întârzia sau pot lipsi. Nu înlocuiesc un ordin stop.",
     },
@@ -178,7 +195,8 @@ def limit_alerts(s: Scene, desk: Desk, phone: Phone) -> List[Alert]:
 def trade_alerts(s: Scene, desk: Desk, phone: Phone) -> List[Alert]:
     """Warnings about positions the owner wrote in the journal."""
     out: List[Alert] = []
-    for e in d.open_trades(desk):
+    held = [e for e in d.open_trades(desk) if not d.is_spot(e)]      # spot coins are watched in fast.py
+    for e in held:
         coin, side, x = e["coin"], e["direction"], s.snapshots.get(e["coin"])
         spec, id = CONTRACTS[coin], "trade:%d" % e["id"]
         if not x:
@@ -189,7 +207,7 @@ def trade_alerts(s: Scene, desk: Desk, phone: Phone) -> List[Alert]:
             out.append(("%s:stop:%s" % (id, e["stop"]), phone.say("stop_title", coin=coin), phone.say("stop", price="%.6g" % x["last"], stop="%.6g" % e["stop"])))
         notional = spec.notional(x["last"], int(e["contracts"]))
         cost = side * notional * (x["funding_rate"] or 0.0) * 24
-        if cost > 0.1 * max(d.risk_of(e, spec), 1e-9) and s.eurusd:
+        if cost > 0.1 * max(d.risk_of(e), 1e-9) and s.eurusd:
             out.append(("%s:funding:%d" % (id, s.clock // DAY), phone.say("funding_title", coin=coin), phone.say("funding", cost="%.2f" % (cost / s.eurusd))))
         rate, before = x["overnight_long" if side > 0 else "overnight_short"], desk.get("margin.%d" % e["id"])
         if rate and before is None:
@@ -199,7 +217,7 @@ def trade_alerts(s: Scene, desk: Desk, phone: Phone) -> List[Alert]:
             out.append(("%s:margin:%.4f" % (id, rate), phone.say("margin_title", coin=coin),
                         phone.say("margin", now="%.1f%%" % (100 * rate), before="%.1f%%" % (100 * before))))
     closure = next_closure(s.clock)
-    if d.open_trades(desk) and closure - s.clock <= 3 * HOUR:
+    if held and closure - s.clock <= 3 * HOUR:
         out.append(("closure:%d" % closure, phone.say("closure_title"), phone.say("closure", time=phone.time(closure))))
     return out
 
@@ -256,7 +274,11 @@ def look(recording: Store, desk: Desk, source: CoinbasePublic, phone: Phone, key
     began, now = time.monotonic(), int(clock())
     update_eurusd(desk, source, now)
     fresh = update_candles(desk, source, now, lambda: time.monotonic() - began > BUDGET, desk.settings(now)["coins"])
+    spot.update(desk, source, now, lambda: time.monotonic() - began > BUDGET)
     scene = real(recording, desk, now, approved)
+    halt = {money: guard(scene, desk, money)[0] for money in ("paper", "real")}
+    if halt != desk.get("halt"):
+        desk.put("halt", halt)               # for fast.py, which knows no scene
     alerts = collect(scene, desk, phone)
     problem = mail_out(desk, key, to, phone, now, send)
     if problem != desk.get("email_problem"):

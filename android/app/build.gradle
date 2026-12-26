@@ -55,7 +55,10 @@ def engine = tasks.register("copyEngine", Sync) {
 chaquopy {
     defaultConfig {
         version = "3.13"
-        pip { install "tzdata==2026.6" }  // Android has no time-zone files that Python can read
+        pip {
+            install "tzdata==2026.6"  // Android has no time-zone files that Python can read
+            install "websockets==17.4"
+        }
     }
     sourceSets { main { srcDir layout.buildDirectory.dir("engine") } }
 }

@@ -128,6 +128,20 @@ public class EnginePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void opened(PluginCall call) {
+        call.resolve(answer("route", MainActivity.wanted()));
+    }
+
+    /** After the owner changed what the watch depends on, so that they need not wait for the next alarm. */
+    @PluginMethod
+    public void watch(PluginCall call) {
+        if (Settings.recording(getContext())) {
+            FastWatch.ensure(getContext());
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
     public void setLanguage(PluginCall call) {
         Settings.setLanguage(getContext(), "ro".equals(call.getString("language")) ? "ro" : "en");
         call.resolve();

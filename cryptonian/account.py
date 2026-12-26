@@ -1,8 +1,8 @@
 """The owner's own Coinbase account, read with a key that may only look.
 
-This module can only read. It asks for five addresses with GET, and before every reading it asks Coinbase what the key
+This module can only read. It asks for seven addresses with GET, and before every reading it asks Coinbase what the key
 may do. A key that could trade or move money is refused and forgotten. The key itself stays on the Java side of the app
-(CoinbaseKey.java), which signs one short-lived token for each request and only for those same five addresses.
+(CoinbaseKey.java), which signs one short-lived token for each request and only for those same seven addresses.
 
 Whether Coinbase answers these requests for a futures account in Ireland is not documented. What it does not show is
 reported as not shown, never guessed.
@@ -10,6 +10,7 @@ reported as not shown, never guessed.
 from __future__ import annotations
 
 import datetime as dt
+import gzip
 import http.client
 import json
 import time
@@ -20,13 +21,14 @@ from typing import Any, Callable, Dict, List, Mapping, NamedTuple, Optional, Tup
 
 from . import desk as d
 from .bars import DAY, HOUR
+from .coinbase import seconds
 from .contracts import CONTRACTS
 from .desk import Desk
 from .funding import funding_cash
 from .store import Store
 
 BASE = "https://api.coinbase.com/api/v3/brokerage/"
-PATHS = ("key_permissions", "accounts", "cfm/balance_summary", "cfm/positions", "orders/historical/fills")
+PATHS = ("key_permissions", "accounts", "cfm/balance_summary", "cfm/positions", "orders/historical/fills", "products", "transaction_summary")
 CASH = {"EUR": "EUR", "EURC": "EUR", "USD": "USD", "USDC": "USD"}      # stablecoins are counted at one euro or one dollar
 COIN_OF = {spec.product_id: coin for coin, spec in CONTRACTS.items()}
 EVERY = HOUR
@@ -65,9 +67,11 @@ _open = urllib.request.build_opener(_NoDetours).open
 
 
 def send(url: str, token: str) -> Any:
-    request = urllib.request.Request(url, headers={"Authorization": "Bearer " + token, "User-Agent": "research-client", "Cache-Control": "no-cache"})
+    request = urllib.request.Request(url, headers={"Authorization": "Bearer " + token, "User-Agent": "research-client", "Cache-Control": "no-cache",
+                                                   "Accept-Encoding": "gzip"})
     with _open(request, timeout=20) as r:
-        return json.load(r)
+        body = r.read()
+        return json.loads(gzip.decompress(body) if r.headers.get("Content-Encoding") == "gzip" else body)
 
 
 class Reader:
@@ -134,6 +138,24 @@ class Reader:
                         "entry": _number(p.get("avg_entry_price")), "price": _number(p.get("current_price")), "result": _number(p.get("unrealized_pnl"))})
         return sorted(out, key=lambda x: str(x["product"]))
 
+    def spot_fee(self) -> float:
+        """The share that Coinbase takes from this account when an order is filled at once."""
+        tier = self.get("transaction_summary", product_type="SPOT").get("fee_tier")
+        fee = _number(tier.get("taker_fee_rate")) if isinstance(tier, dict) else -1.0
+        if not 0 <= fee < 0.1:
+            raise Trouble("ACCOUNT_STRANGE_REPLY")
+        return fee
+
+    def spot_products(self) -> Dict[str, List[str]]:
+        """For each coin, the currencies this account may trade it in."""
+        found: Dict[str, List[str]] = {}
+        for p in self.get("products", product_type="SPOT", get_tradability_status="true").get("products") or ():
+            if p.get("view_only") is False and not p.get("trading_disabled") and p.get("quote_currency_id") in CASH:
+                found.setdefault(p["base_currency_id"], []).append(p["quote_currency_id"])
+        if not found:
+            raise Trouble("ACCOUNT_STRANGE_REPLY")
+        return {k: sorted(v) for k, v in sorted(found.items())}
+
     def fills(self, since: int, now: int) -> Tuple[List[Fill], int, bool]:
         """Trades in futures. Also how many could not be used, and whether Coinbase kept older ones back."""
         found, odd, wants_proof = self._fills(since)
@@ -183,17 +205,13 @@ def _iso(ts: int) -> str:
     return dt.datetime.fromtimestamp(ts, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _seconds(x: str) -> int:
-    return int(dt.datetime.strptime(x[:19] + "+0000", "%Y-%m-%dT%H:%M:%S%z").timestamp())
-
-
 def _fill(r: Mapping[str, Any]) -> Optional[Fill]:
     """One trade in a contract the app knows. Corrections and other products are left out and counted."""
     try:
         size, side = float(r["size"]), {"BUY": 1, "SELL": -1}[r["side"]]
         if r["product_id"] not in COIN_OF or r.get("trade_type", "FILL") != "FILL" or r.get("size_in_quote") or size != int(size) or size < 1:
             return None
-        f = Fill(str(r["entry_id"]), str(r.get("order_id") or ""), r["product_id"], _seconds(r["trade_time"]), side, int(size), float(r["price"]), float(r.get("commission") or 0))
+        f = Fill(str(r["entry_id"]), str(r.get("order_id") or ""), r["product_id"], int(seconds(r["trade_time"][:19])), side, int(size), float(r["price"]), float(r.get("commission") or 0))
     except (KeyError, TypeError, ValueError):
         return None
     return f if f.id and 0 < f.price < 1e12 and abs(f.fee) < 1e9 else None
@@ -265,7 +283,7 @@ def funding_paid(rates: Mapping[int, float], t: Mapping[str, Any]) -> Optional[f
 # Journal ---------------------------------------------------------------------------------------------
 def _same(e: Mapping[str, Any], t: Mapping[str, Any]) -> bool:
     """Did the owner already write this trade down by hand?"""
-    return (e["kind"] == "taken" and e["money"] == "real" and not e.get("coinbase") and (e["coin"], e["direction"]) == (t["coin"], t["direction"])
+    return (e["kind"] == "taken" and not d.is_spot(e) and e["money"] == "real" and not e.get("coinbase") and (e["coin"], e["direction"]) == (t["coin"], t["direction"])
             and int(e["contracts"]) == t["contracts"] and abs(e["opened"] - t["opened"]) <= DAY and abs(e["entry"] / t["entry"] - 1) <= 0.01)
 
 
@@ -275,7 +293,7 @@ def _flags(desk: Desk, t: Mapping[str, Any], signal: Optional[str], others: List
     held = desk.get("set.equity_eur")
     if held:
         mine = [e for e in others if e["kind"] == "taken" and e["money"] == "real"]
-        size = sum(CONTRACTS[x["coin"]].notional(x["entry"], int(x["contracts"])) for x in [e for e in mine if not e["closed"]] + [t])
+        size = sum(CONTRACTS[x["coin"]].notional(x["entry"], int(x["contracts"])) for x in [e for e in mine if not e["closed"] and not d.is_spot(e)] + [t])
         if size > desk.settings(t["opened"])["max_leverage"] * held * eurusd * 1.05:
             flags.append("OVER_LEVERAGE")
         counted = [e for e in mine if e["closed"] and e["closed"] <= t["opened"] and not e.get("before")]
@@ -365,6 +383,10 @@ def update(recording: Store, desk: Desk, token: Token, now: int, transport: Send
     try:
         out["cash"] = part("cash", reader.cash)
         out["futures"] = part("futures", reader.futures)
+        out["spot"] = spot = known.get("spot") or {"ts": 0}
+        if now - spot["ts"] >= DAY or "spot" in known.get("missing", {}):
+            fee, products = part("spot", reader.spot_fee), part("spot", reader.spot_products)
+            out["spot"] = {"ts": now, "fee": spot.get("fee") if fee is None else fee, "products": spot.get("products") if products is None else products}
         before = part("positions", reader.positions)
         last = desk.db.execute("SELECT max(ts) FROM fills").fetchone()[0]
         got = part("trades", lambda: reader.fills(max(last - DAY, now - FIRST_LOOK) if last else now - FIRST_LOOK, now))

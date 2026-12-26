@@ -18,11 +18,12 @@ import java.util.regex.Pattern;
 
 /**
  * The owner's view-only Coinbase key. It signs one token for each request, and Coinbase accepts a token only for the method and address
- * written in it. Only GET and the five addresses below can ever be written in one, so no token from here can place an order,
+ * written in it. Only GET and the seven addresses below can ever be written in one, so no token from here can place an order,
  * whatever the key may do. Coinbase calls this format ES256: https://docs.cdp.coinbase.com/coinbase-app/authentication-authorization/api-key-authentication
  */
 public final class CoinbaseKey {
-    private static final List<String> READABLE = Arrays.asList("key_permissions", "accounts", "cfm/balance_summary", "cfm/positions", "orders/historical/fills");
+    private static final List<String> READABLE = Arrays.asList("key_permissions", "accounts", "cfm/balance_summary", "cfm/positions", "orders/historical/fills",
+            "products", "transaction_summary");
     private static final int LIFE = 120, HALF = 32;     // seconds, and the bytes in each half of a signature
     private static final String ID = "[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}";
     private static final Pattern NAME = Pattern.compile("organizations/" + ID + "/apiKeys/" + ID);

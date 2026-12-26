@@ -21,6 +21,8 @@ export interface Device {
 interface Native {
   call(o: { view: string; args: string }): Promise<{ json: string }>;
   device(): Promise<Device>;
+  opened(): Promise<{ route?: string }>;
+  watch(): Promise<void>;
   setLanguage(o: { language: string }): Promise<void>;
   setRecording(o: { on: boolean }): Promise<void>;
   askNotifications(): Promise<void>;

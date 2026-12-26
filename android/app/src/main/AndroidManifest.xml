@@ -33,7 +33,7 @@
 
         <service android:name=".RecorderService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Records public market data every ten minutes. The exchange keeps no history of it, so a missed hour is lost." />
+                android:value="Records public market data every ten minutes. The exchange keeps no history of it, so a missed hour is lost. If the owner wishes, it also watches spot prices and tells them at once about a sharp rise." />
         </service>
 
         <receiver android:name=".WakeReceiver" android:exported="false">

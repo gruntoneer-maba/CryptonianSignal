@@ -50,6 +50,7 @@ public class RecorderService extends Service {
     }
 
     static void stop(Context c) {
+        FastWatch.stop();
         c.stopService(new Intent(c, RecorderService.class));
         c.getSystemService(NotificationManager.class).cancel(WARNING);
     }
@@ -106,6 +107,7 @@ public class RecorderService extends Service {
             if (Settings.recording(this)) {
                 show(result);
                 look(getApplicationContext());
+                FastWatch.ensure(this);
             }
             release(this);
         });
@@ -145,7 +147,14 @@ public class RecorderService extends Service {
     static void alert(Context c, String key, String title, String text, boolean quiet) {
         c.getSystemService(NotificationManager.class).notify(key, ALERT, build(c, quiet ? "alerts_quiet" : "alerts",
                 quiet ? R.string.channel_alerts_quiet : R.string.channel_alerts, quiet ? NotificationManager.IMPORTANCE_LOW : NotificationManager.IMPORTANCE_HIGH,
-                title, text).setStyle(new Notification.BigTextStyle().bigText(text)).setShowWhen(true).setAutoCancel(true).build());
+                title, text, "").setStyle(new Notification.BigTextStyle().bigText(text)).setShowWhen(true).setAutoCancel(true).build());
+    }
+
+    /** A spike, or a reason to sell a coin the owner bought. It opens its own screen, and has a sound of its own in Android's settings. */
+    static void spike(Context c, String key, String title, String text, boolean quiet, String route) {
+        c.getSystemService(NotificationManager.class).notify(key, ALERT, build(c, quiet ? "alerts_quiet" : "spikes",
+                quiet ? R.string.channel_alerts_quiet : R.string.channel_spikes, quiet ? NotificationManager.IMPORTANCE_LOW : NotificationManager.IMPORTANCE_HIGH,
+                title, text, route).setStyle(new Notification.BigTextStyle().bigText(text)).setShowWhen(true).setAutoCancel(true).build());
     }
 
     private void show(Engine.State s) {
@@ -174,21 +183,22 @@ public class RecorderService extends Service {
 
     private static Notification ongoing(Context c, String text) {
         return build(c, "recording", R.string.channel_recording, NotificationManager.IMPORTANCE_LOW,
-                Words.in(c).getString(R.string.recording), text).setOngoing(true).build();
+                Words.in(c).getString(R.string.recording), text, "").setOngoing(true).build();
     }
 
     private static void warn(Context c) {
         String help = Words.in(c).getString(R.string.stalled_help);
         c.getSystemService(NotificationManager.class).notify(WARNING, build(c, "warnings", R.string.channel_warnings,
-                NotificationManager.IMPORTANCE_HIGH, Words.in(c).getString(R.string.stalled), help)
+                NotificationManager.IMPORTANCE_HIGH, Words.in(c).getString(R.string.stalled), help, "")
                 .setStyle(new Notification.BigTextStyle().bigText(help))
                 .setOnlyAlertOnce(true).build());
     }
 
-    private static Notification.Builder build(Context c, String channel, int name, int importance, String title, String text) {
+    private static Notification.Builder build(Context c, String channel, int name, int importance, String title, String text, String route) {
         c.getSystemService(NotificationManager.class)
                 .createNotificationChannel(new NotificationChannel(channel, Words.in(c).getString(name), importance));
-        PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent open = PendingIntent.getActivity(c, route.hashCode(),
+                new Intent(c, MainActivity.class).putExtra(MainActivity.ROUTE, route), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         return new Notification.Builder(c, channel).setSmallIcon(R.drawable.ic_recording).setContentTitle(title)
                 .setContentText(text).setContentIntent(open).setShowWhen(false);
     }
