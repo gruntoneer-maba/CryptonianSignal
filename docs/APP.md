@@ -23,8 +23,8 @@ cryptonian/ the engine: Python, copied into the app unchanged by Chaquopy
   compares every signal, trade and account value with the computer's. The emulator test repeats it for each change.
 - **Recording comes first.** Every ten minutes the phone saves quotes, and only then looks for signals, on a separate
   thread. A failure there can't delay or damage the recording, which has a database of its own.
-- **No WebSocket.** Signals come from closed 4-hour candles, so asking every ten minutes loses nothing and keeps the
-  battery alive.
+- **Signals need no live feed.** They come from closed 4-hour candles, so asking every ten minutes loses nothing. Only
+  the spike alerts below keep a connection open, and only if you turn them on.
 
 ## The first screen
 
@@ -42,23 +42,48 @@ than 25 pictures a second.
 | Signal | An approved strategy enters or exits, once |
 | Your limits | A daily, weekly or 10% loss limit is reached |
 | Your open trade | Funding is expensive, margin went up, or the weekly closure is near |
+| Spike | A spot coin jumps, see below. News, not a signal |
+| Your spot coin | The price reaches your target or stop, turns back from its high, or the hour is over |
 | Recording stalled | Nothing saved for 45 minutes |
 
 Alerts can be late or missing. **They don't replace a stop order at Coinbase.** Quiet hours remove the sound, not the
-alert.
+alert. Spike alerts rest in quiet hours, except for a spot coin you hold.
 
 Email goes from the phone straight to [resend.com](https://resend.com), with a key of your own that may only send.
 Resend's test sender delivers only to the address of your own account. The key is encrypted by the Android Keystore
 and is not in the backup. A dead phone can't send anything, so silence is reported by
 [healthchecks.io](RECORDER.md#on-an-android-phone).
 
+## Spot coins and spike alerts
+
+**Buying after a spike is not tested.** The alert tells you what happened. It is not a LONG signal, and it says so.
+
+- **Which coins.** `spot.py` lists by rule, every hour: dollar pairs with more than $250,000 traded in 24 hours, without
+  stablecoins and wrapped coins. A coin that the connected account can't trade is left out of the alerts. Each coin
+  shows how far it must rise before a $250 purchase pays for both fees and the spread. The fee is the account's own, or
+  0.50% for each side until an account is connected.
+- **What a spike is.** `spikes.py` holds every number: up at least 5% (8% or 12% if you prefer) within 5 minutes, at least
+  $50,000 traded in those minutes, at least 10 times the usual amount, and a week of trading history. Then six hours of
+  silence for that coin. A later test imports the same functions, so that its result says something about the alerts.
+- **How it listens.** `fast.py` follows Coinbase's public `ticker_batch` channel, which reports each coin that moved every
+  five seconds. When a price is up enough, it asks for the coin's minute candles to check the volume and for the order
+  book to know the cost, and then tells you. It runs on a thread and a wake lock of its own inside the recorder's service.
+  The recorder's alarm restarts it if it ends or hangs.
+- **What it costs.** On a computer it used about 290 MB a day on a quiet evening. Battery use on a real phone is not
+  measured. "Only on Wi-Fi" is a choice on the same screen.
+- **How fast it is.** The practice alert goes the same way as a real one and measures the time from a planned moment to
+  the notification. The emulator test does this in Android's deep sleep. A real phone can be slower.
+- **After you buy.** The app can't see spot purchases. You enter one, choose one of four exit rules, and get an alert when
+  it is reached. These rules are not tested either. The budget for spot and the risk limit cap the suggested amount.
+
 ## Your Coinbase account
 
 Optional, on the "Coinbase account" screen. Once an hour the app reads cash, open positions and futures trades, and
-puts each trade in the journal as real. The key stays on the Java side (`CoinbaseKey.java`), encrypted by the Android
-Keystore. It signs a token for one address at a time, and only for GET on these five:
+puts each trade in the journal as real. Once a day it reads your spot fee and which spot coins you may trade. The key stays on the Java side (`CoinbaseKey.java`), encrypted by the Android
+Keystore. It signs a token for one address at a time, and only for GET on these seven:
 
-`key_permissions`, `accounts`, `cfm/balance_summary`, `cfm/positions`, `orders/historical/fills`
+`key_permissions`, `accounts`, `cfm/balance_summary`, `cfm/positions`, `orders/historical/fills`, `products`,
+`transaction_summary`
 
 - **Only a key that can do nothing but look.** The app asks Coinbase what the key may do before every reading. If it can
   trade or transfer, or Coinbase does not say clearly that it can't, the app refuses it. A key that gains such a right
@@ -66,7 +91,7 @@ Keystore. It signs a token for one address at a time, and only for GET on these 
 - **What it can't know, it says.** The list of trades holds no stops, so the owner writes them down, and until then the
   whole position counts as at risk. Funding is estimated from the recorded rates, or marked unknown.
 - **What Coinbase doesn't show is marked as not shown.** Whether these addresses answer for a futures account in Ireland
-  is not documented, and older trades may need extra confirmation that a key can't give. Neither has been tried yet: the
+  is not documented, and older trades may need extra confirmation that a key can't give. The
   tests use a stand-in for Coinbase with made-up accounts.
 - Trades from before the connection count in the results, not in the loss limits.
 
@@ -78,7 +103,7 @@ The key must be made with the ECDSA algorithm at
 Risk for each trade is 0.25% (at most 0.5%), total leverage 0.33, losses 1% a day and 3% a week, and everything stops
 at a 10% fall. Making a limit tighter works at once. Making it looser waits 24 hours, also through a backup.
 The journal marks broken rules by itself: no signal, too much risk or leverage, adding to a loser, a widened stop,
-trading during a loss limit.
+trading during a loss limit, going over the spot budget.
 
 ## Data
 
@@ -112,4 +137,5 @@ long as the application ID, the signing key and the name `market.sqlite` stay th
 ## Third-party parts
 
 Python (PSF licence), Chaquopy (MIT), Capacitor (MIT), AndroidX (Apache 2.0), Preact (MIT), Atkinson Hyperlegible Next
-and JetBrains Mono (SIL OFL 1.1), certifi (MPL 2.0), OpenSSL (Apache 2.0), SQLite (public domain) and tzdata (Apache 2.0).
+and JetBrains Mono (SIL OFL 1.1), certifi (MPL 2.0), OpenSSL (Apache 2.0), SQLite (public domain), tzdata (Apache 2.0)
+and websockets (BSD 3-Clause).

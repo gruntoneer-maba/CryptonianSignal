@@ -115,6 +115,7 @@ button.row:active, a.row:active { background: var(--page); }
 .switch input:checked { background: var(--accent); border-color: var(--accent); }
 .switch input:checked::after { transform: translateX(1.25rem); background: var(--on-accent); }
 .choice legend { margin-bottom: 0.25rem; }
+.halves legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .choice > div { display: flex; border: 1.5px solid var(--field); border-radius: 0.375rem; overflow: hidden; background: var(--card); }
 .choice label { flex: 1; position: relative; }
 .choice input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; }

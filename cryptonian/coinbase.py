@@ -54,6 +54,12 @@ def server_clock(date: Optional[str]) -> Optional[int]:
     return int(email.utils.parsedate_to_datetime(date).timestamp()) if date else None
 
 
+def seconds(time: str) -> float:
+    """Coinbase's UTC times, which may have nine digits after the point."""
+    whole = dt.datetime.strptime(time[:19] + "+0000", "%Y-%m-%dT%H:%M:%S%z").timestamp()
+    return whole + float("0" + (time[19:].rstrip("Z") or ".0"))
+
+
 def http_get(url: str) -> Tuple[Any, Optional[int]]:
     """Return the decoded JSON and the server's clock."""
     req = urllib.request.Request(url, headers={"User-Agent": "research-client", "Cache-Control": "no-cache"})
@@ -101,6 +107,30 @@ class CoinbasePublic:
             if t < end:
                 self._sleep(0.12)
         return [found[k] for k in sorted(found)]
+
+    def minutes(self, product_id: str, start: int, end: int) -> List[Bar]:
+        """One-minute candles, oldest first. The last one may still be growing."""
+        reply, _ = self._get("/products/%s/candles" % product_id, granularity="ONE_MINUTE", start=start, end=end)
+        try:
+            return sorted(Bar(int(c["start"]), *(float(c[k]) for k in ("open", "high", "low", "close", "volume"))) for c in reply["candles"])
+        except (KeyError, TypeError, ValueError) as e:
+            raise DataError("unexpected candles for %s: %r" % (product_id, e)) from e
+
+    def book(self, product_id: str) -> Tuple[List[Tuple[float, float]], List[Tuple[float, float]]]:
+        """The best 50 orders on each side, as (price, size)."""
+        reply, _ = self._get("/product_book", product_id=product_id, limit=50)
+        try:
+            bids, asks = ([(float(x["price"]), float(x["size"])) for x in reply["pricebook"][side]] for side in ("bids", "asks"))
+        except (KeyError, TypeError, ValueError) as e:
+            raise DataError("unexpected order book for %s: %r" % (product_id, e)) from e
+        return bids, asks
+
+    def spot(self) -> List[Dict[str, Any]]:
+        """Every spot product, as Coinbase describes it."""
+        reply, _ = self._get("/products", product_type="SPOT")
+        if not isinstance(reply, dict) or not reply.get("products"):
+            raise DataError("no spot products")
+        return reply["products"]
 
     def price(self, product_id: str) -> float:
         """Last price of any public product, spot included."""

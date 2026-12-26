@@ -1,0 +1,185 @@
+/** Coinbase spot: the coins that are watched, the spikes that were seen, and coins the owner bought. */
+import { useEffect, useState } from "preact/hooks";
+import { badge, Change, Panel } from "../board/parts";
+import { ask, native } from "../engine";
+import { clock, compact, moment, percent, plain, price, typed } from "../format";
+import { code, t, type Key } from "../i18n";
+import { useMe } from "../me";
+import { attempt, Button, changed, Choice, Fact, Facts, Field, go, Loaded, Notice, Section, Select, Sheet, Switch, useView } from "../ui";
+import { EditLimit, set } from "./Settings";
+
+const usd = (x: number | null | undefined, digits = 0) => (x === null || x === undefined ? "–" : "$" + plain(x, digits));
+const OLD = 10 * 60;     // seconds after which a spike is history
+
+/** The two halves of the market. */
+export const Halves = ({ on }: { on: "market" | "spot" }) => <div class="halves"><Choice label={t("market")} value={on} onChange={(v) => location.replace("#/" + v)} options={[["market", t("futures")], ["spot", t("spot")]]} /></div>;
+
+export function SpotMarket() {
+  const view = useView<any>("spot_market"), { values } = useMe();
+  return <><Halves on="spot" />
+    <Loaded of={view}>{(d) => {
+      const rows = d.rows as any[], barred = rows.filter((r) => r.sold_in?.length === 0), open = rows.filter((r) => r.sold_in?.length !== 0);
+      const cheap = open.filter((r) => !r.dear && !r.unknown), dear = open.filter((r) => r.dear), unknown = open.filter((r) => r.unknown);
+      return <>
+        <ul class="rows"><li><a class="row" href="#/spikes"><span><b>{t("spikes")}</b><small>{t(values.spikes ? "spikes_on" : "spikes_off")}</small></span><span aria-hidden="true">›</span></a></li></ul>
+        {!rows.length && <Notice title={t("data_none")} text={t("spot_empty")} />}
+        {cheap.length > 0 && <Section title={t("spot_cheap")} aside={<span class="quiet">{cheap.length}</span>}><p class="quiet">{t("spot_cheap_text", { usd: usd(d.size) })}</p><Coins rows={cheap} /></Section>}
+        {dear.length > 0 && <Section title={t("spot_dear")} aside={<span class="quiet">{dear.length}</span>}><p class="quiet">{t("spot_dear_text")}</p><Coins rows={dear} /></Section>}
+        {unknown.length > 0 && <Section title={t("spot_unknown")}><p class="quiet">{t("spot_unknown_text")}</p><Coins rows={unknown} /></Section>}
+        {barred.length > 0 && <Section title={t("spot_barred")}><p class="quiet">{t("spot_barred_text")}</p><Coins rows={barred} /></Section>}
+        {rows.length > 0 && <p class="quiet">{t("spot_rule", { usd: compact(d.least_day_usd) })} {t(d.fee.own ? "fee_own" : "fee_assumed", { x: percent(d.fee.share, 2) })} {t("updated", { time: moment(d.ts) })}.</p>}
+      </>;
+    }}</Loaded></>;
+}
+
+const Coins = ({ rows }: { rows: any[] }) => (
+  <ul class="rows">{rows.map((r) => (
+    <li key={r.coin}><a class="row coin-row" href={"#/spot/" + r.coin}>
+      <i class="round" style={badge(r.coin)} aria-hidden="true">{r.coin.slice(0, 5)}</i>
+      <span><b>{r.coin}</b><small>{r.name}. {r.even === null ? compact(r.day_usd) : t("costs_line", { x: percent(r.even, 1) })}</small></span>
+      <span>{price(r.price)}<small><Change x={r.change} /></small></span>
+    </a></li>
+  ))}</ul>
+);
+
+// Spikes -------------------------------------------------------------------------------------------
+export function Spikes() {
+  const view = useView<any>("spikes"), { device, values } = useMe();
+  const [editing, setEditing] = useState(false);
+  const { load } = view;
+  useEffect(() => { const timer = setInterval(() => { if (!document.hidden) load(); }, 5_000); return () => clearInterval(timer); }, [load]);      // the connection comes and goes
+  const change = async (key: string, value: unknown) => { if (await set(key, value)) await native.watch(); };
+  const practise = async () => { if (await attempt(() => ask("practise"), "practice_set")) { await native.watch(); changed(); setTimeout(changed, 65_000); } };
+  return (
+    <Loaded of={view}>{(d) => {
+      const f = d.fast, p = d.practice, away = d.on && f && !f.paused && (!f.last || d.now - f.last > 60);
+      return <>
+        <Notice kind="warn" title={t("spike_warning")} text={t("spike_warning_text")} />
+        <div class="card">
+          <Switch label={t("spikes")} note={t("spike_what", { rise: percent(d.rules.rise, 0), n: d.watched })} on={d.on} onChange={(on) => change("spikes", on)} />
+          {!d.on && <p class="quiet">{t("spike_cost")}</p>}
+          {d.on && !device.recording && <Notice kind="bad" title={t("spike_needs_recording")}><Button onClick={() => go("settings")}>{t("open_settings")}</Button></Notice>}
+          {d.on && !device.notifications && <Notice kind="bad" title={t("need_notifications")}><Button kind="main" onClick={() => native.askNotifications()}>{t("allow_notifications")}</Button></Notice>}
+          {d.on && !device.background && <Notice kind="bad" title={t("need_background")}><Button kind="main" onClick={() => native.askBackground()}>{t("allow_background")}</Button></Notice>}
+          {d.on && device.recording && (away || !f) && <Notice title={t("spike_connecting")} text={t("spike_connecting_text")} />}
+          {f?.paused && <Notice title={t("spike_paused")} text={t("spike_paused_text")} />}
+          {f?.last && <Facts>
+            <Fact name={t("spike_last")}>{moment(f.last)}</Fact>
+            <Fact name={t("spike_share")} note={t("since", { time: moment(f.since) })}>{percent(f.share, 1)}</Fact>
+            <Fact name={t("spike_longest")}>{duration(f.longest)}</Fact>
+          </Facts>}
+        </div>
+
+        {d.on && <Section title={t("practice")}><div class="card">
+          <p class="quiet">{t("practice_text")}</p>
+          {p && (p.delay === undefined ? <p role="status">{t("practice_waits", { time: clock(p.at) })}</p>
+            : <p role="status"><b>{t("practice_took", { x: duration(p.delay, 1) })}</b> {t(("asleep_" + p.asleep) as Key)}</p>)}
+          <div class="buttons"><Button onClick={practise}>{t("practice_start")}</Button></div>
+        </div></Section>}
+
+        <Section title={t("spike_seen")}>
+          {!d.rows.length ? <p class="quiet">{t("spike_none")}</p> : <ul class="rows">{d.rows.map((s: any) => (
+            <li key={s.id}><a class="row coin-row" href={`#/spot/${s.coin}?spike=${s.id}`}>
+              <i class="round" style={badge(s.coin)} aria-hidden="true">{s.coin.slice(0, 5)}</i>
+              <span><b>{s.coin}</b><small>{moment(s.ts)}, {t("times_usual", { x: plain(s.times, 0) })}</small></span><span><Change x={s.rise} /></span>
+            </a></li>))}</ul>}
+        </Section>
+
+        <Section title={t("spike_choices")}><div class="card">
+          <Choice label={t("spike_rise")} value={String(values.spike_rise)} onChange={(v) => change("spike_rise", Number(v))} options={d.rises.map((x: number) => [String(x), percent(x, 0)])} />
+          <Select label={t("spike_exit")} value={values.spike_exit} onChange={(v) => change("spike_exit", v)} options={exits(d.exits)} />
+          <Switch label={t("spike_wifi")} note={t("spike_wifi_text")} on={values.spike_wifi} onChange={(on) => change("spike_wifi", on)} />
+          <div><p>{t("spot_budget")}: <b>{values.spot_budget_usd ? usd(values.spot_budget_usd) : t("not_set")}</b></p><p class="quiet">{t("spot_budget_text")}</p>
+            <div class="buttons"><Button onClick={() => setEditing(true)}>{t("spot_budget_set")}</Button></div></div>
+          {editing && <EditLimit id="spot_budget_usd" name="spot_budget" onClose={() => setEditing(false)} />}
+        </div></Section>
+        <p class="quiet">{t("spike_late")}</p>
+      </>;
+    }}</Loaded>
+  );
+}
+
+const duration = (s: number, digits = 0) => (s < 90 ? plain(s, digits) + " s" : s < 5400 ? plain(s / 60, 0) + " min" : plain(s / 3600, 1) + " h");
+const exits = (all: Record<string, any>): [string, string][] => Object.entries(all).map(([k, x]) => [k, exitText(x)]);
+export const exitText = (x: { stop: number | null; target: number | null; trail: number | null; longest: number }) =>
+  t(x.trail === null ? "exit_target" : "exit_trail", { target: percent(x.target, 0), stop: percent(x.stop, 0), trail: percent(x.trail, 0), min: x.longest / 60 });
+
+// One coin -----------------------------------------------------------------------------------------
+export function SpotCoin({ coin, spike }: { coin: string; spike: string | null }) {
+  const view = useView<any>("spot_plan", { coin, ...(spike ? { spike: Number(spike) } : {}) });
+  const [buying, setBuying] = useState(false), { values } = useMe();
+  return (
+    <Loaded of={view}>{(d) => {
+      const c = d.row, s = spike ? d.spike : null, age = s ? Date.now() / 1000 - s.ts : 0, real = d.exits[d.exit].most.real;
+      const pair = !d.sold_in ? "USD" : d.sold_in.includes("USDC") ? "USDC" : d.sold_in[0];
+      return <>
+        {s && <Panel title={t("spike_title", { x: percent(s.rise, 1, true) })} aside={moment(s.ts)}>
+          <Facts>
+            <Fact name={t("spike_price")} strong>{price(s.price)}</Fact>
+            <Fact name={t("spike_before")}>{price(s.before)}</Fact>
+            <Fact name={t("spike_volume")} note={t("times_usual", { x: plain(s.times, 0) })}>{compact(s.usd)}</Fact>
+          </Facts>
+        </Panel>}
+        {s && age > OLD ? <Notice kind="warn" title={t("spike_old")} text={t("spike_old_text")} />
+          : <Notice kind="warn" title={t("spike_warning")} text={t("spike_warning_text")} />}
+        {d.halt.real && <Notice kind="bad" title={code("block_", d.halt.real)} />}
+        {d.sold_in?.length === 0 && <Notice kind="bad" title={t("spot_barred_text")} />}
+        <Facts>
+          {c && <><Fact name={t("price")} note={t("spot_price_age")}>{price(c.price)}</Fact><Fact name={t("change_day")}><Change x={c.change} digits={2} /></Fact><Fact name={t("volume")}>{compact(c.day_usd)}</Fact></>}
+          <Fact name={t("spot_even")} note={t(d.fee.own ? "fee_own" : "fee_assumed", { x: percent(d.fee.share, 2) })} strong>{percent(d.even, 1, true)}<small>{d.book === null ? t("spot_unknown") : t("spot_book", { x: percent(d.book, 2) })}</small></Fact>
+          <Fact name={t("spot_most")} note={t(d.budget ? "spot_most_note" : "spot_no_budget")}>{usd(real === null ? null : Math.floor(real))}</Fact>
+          {d.sold_in?.length > 0 && <Fact name={t("spot_pays_with")}>{d.sold_in.join(", ")}</Fact>}
+          {c?.limit_only && <Fact name={t("spot_limit_only")}>{t("yes")}</Fact>}
+        </Facts>
+        <div class="buttons">
+          {!d.read_only && <Button kind="main" onClick={() => setBuying(true)}>{t("bought")}</Button>}
+          <Button onClick={() => native.browse({ url: `https://www.coinbase.com/advanced-trade/spot/${coin}-${pair}` })}>{t("open_coinbase")}</Button>
+          {!d.budget && <Button onClick={() => go("spikes")}>{t("spot_budget_set")}</Button>}
+        </div>
+        <p class="quiet">{t("bought_text")}</p>
+        {buying && <Bought d={d} start={s && age <= OLD ? s.price : null} spike={s?.id} usual={values.spike_exit} onClose={() => setBuying(false)} />}
+      </>;
+    }}</Loaded>
+  );
+}
+
+function Bought({ d, start, spike, usual, onClose }: { d: any; start: number | null; spike?: number; usual: string; onClose: () => void }) {
+  const [money, setMoney] = useState<"paper" | "real">("paper"), [at, setAt] = useState(start ? String(start) : ""), [amount, setAmount] = useState(""), [rule, setRule] = useState(usual);
+  const x = d.exits[rule], p = typed(at), n = typed(amount), most = x.most[money] as number | null, off = x.stop ?? x.trail;
+  const save = async () => {
+    if (await attempt(() => ask("spot_buy", { coin: d.coin, price: p, usd: n, money, exit_rule: rule, ...(spike ? { spike } : {}) }), "saved")) { await native.watch(); location.hash = "#/journal"; changed(); }
+  };
+  return (
+    <Sheet title={t("bought_title", { coin: d.coin })} onClose={onClose}>
+      <div class="form">
+        <Choice label={t("money")} value={money} onChange={setMoney} options={[["paper", t("paper")], ["real", t("real")]]} />
+        <div class="pair">
+          <Field label={t("bought_at")} inputMode="decimal" value={at} onInput={setAt} />
+          <Field label={t("bought_for")} inputMode="decimal" value={amount} onInput={setAmount} note={most === null ? undefined : t("at_most", { x: usd(Math.floor(most)) })} />
+        </div>
+        <Select label={t("spike_exit")} value={rule} onChange={setRule} options={exits(d.exits)} />
+        {p && n ? <Facts>
+          <Fact name={t("stop")}>{price(p * (1 - off))}</Fact>
+          {x.target && <Fact name={t("target")}>{price(p * (1 + x.target))}</Fact>}
+          <Fact name={t("loss_if_stopped")} note={t("loss_note")}>{usd(n * x.loss, 2)}</Fact>
+        </Facts> : null}
+        {most !== null && n !== null && n > most * 1.05 && <Notice kind="bad" title={t("bought_too_much")} />}
+        <Notice kind="warn" title={t("bought_stop")} text={t("bought_exit")} />
+        <div class="buttons"><Button kind="main" disabled={!p || !n} onClick={save}>{t("save")}</Button><Button onClick={onClose}>{t("cancel")}</Button></div>
+      </div>
+    </Sheet>
+  );
+}
+
+/** On the first screen: is the watch on, and what did it see last? */
+export function SpikePanel() {
+  const { data: d } = useView<any>("spikes");
+  if (!d) return null;
+  return (
+    <Panel title={t("spikes")} aside={d.on ? t("spike_coins", { n: d.watched }) : t("off")}>
+      {d.on && d.rows.length > 0 && <ul class="rows">{d.rows.slice(0, 3).map((s: any) => (
+        <li key={s.id}><a class="row" href={`#/spot/${s.coin}?spike=${s.id}`}><span><b>{s.coin}</b><small>{moment(s.ts)}</small></span><span><Change x={s.rise} /></span></a></li>))}</ul>}
+      <p class="caption">{t(!d.on ? "spike_panel_off" : d.rows.length ? "spike_panel" : "spike_none")} <a href="#/spikes">{t(d.on ? "spike_more" : "spike_turn_on")}</a></p>
+    </Panel>
+  );
+}

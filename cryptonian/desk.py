@@ -5,12 +5,14 @@ It lives in a database of its own, so that nothing here can touch the recording.
 from __future__ import annotations
 
 import json
+import re
 from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 from .bars import DAY
-from .contracts import CONTRACTS, ContractSpec
+from .contracts import CONTRACTS
 from .margin import MarginModel
 from .risk import LossGuard, OpenRisk, RiskLimits
+from .spikes import DEFAULT_EXIT, EXITS, RISES, first_stop
 from .store import Store
 
 _SCHEMA = """
@@ -19,6 +21,7 @@ CREATE TABLE IF NOT EXISTS journal(id INTEGER PRIMARY KEY, entry TEXT);
 CREATE TABLE IF NOT EXISTS signals(key TEXT PRIMARY KEY, ts INTEGER, signal TEXT) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS alerts(key TEXT PRIMARY KEY, ts INTEGER, title TEXT, body TEXT, mailed INTEGER) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS fills(id TEXT PRIMARY KEY, ts INTEGER, fill TEXT) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS spikes(id INTEGER PRIMARY KEY, ts INTEGER, coin TEXT, spike TEXT);
 """
 
 LOOSEN_DELAY = DAY
@@ -26,16 +29,18 @@ _R = RiskLimits()
 # Numbers where more means more risk, with their defaults. The caps are enforced by RiskLimits as well.
 RISK_DEFAULTS: Dict[str, Optional[float]] = {
     "equity_eur": None, "risk_per_trade": _R.risk_per_trade, "max_leverage": _R.max_leverage,
-    "daily_loss": _R.daily_loss, "weekly_loss": _R.weekly_loss, "max_drawdown": _R.max_drawdown}
+    "daily_loss": _R.daily_loss, "weekly_loss": _R.weekly_loss, "max_drawdown": _R.max_drawdown,
+    "spot_budget_usd": None}                 # the most that may be in spot coins at once
 CAPS = {k: RiskLimits._CAPS[k] for k in RISK_DEFAULTS if k in RiskLimits._CAPS}
 PLAIN_DEFAULTS: Dict[str, Any] = {
     "coins": ["BTC", "ETH"],                 # shown first and used for alerts
     "strategies_off": [],
     "quiet": {"on": False, "from": "22:00", "to": "07:00"},
     "alert_signals": True, "alert_warnings": True,
+    "spikes": False, "spike_wifi": False, "spike_rise": RISES[0], "spike_exit": DEFAULT_EXIT,
     "language": "auto", "theme": "dark", "motion": True, "demo": False, "welcomed": False,
 }
-FLAGS = ("NO_SIGNAL", "OVER_RISK", "OVER_LEVERAGE", "AVERAGED_DOWN", "WIDENED_STOP", "DURING_COOLDOWN")
+FLAGS = ("NO_SIGNAL", "OVER_RISK", "OVER_LEVERAGE", "AVERAGED_DOWN", "WIDENED_STOP", "DURING_COOLDOWN", "OVER_BUDGET")
 
 
 class Refused(ValueError):
@@ -96,7 +101,7 @@ class Desk(Store):
         elif key in PLAIN_DEFAULTS:
             if type(value) is not type(PLAIN_DEFAULTS[key]):
                 raise Refused("NOT_A_SETTING")
-            if key == "coins" and not (value and set(value) <= set(CONTRACTS)):
+            if key == "coins" and not (value and set(value) <= set(CONTRACTS)) or key == "spike_rise" and value not in RISES or key == "spike_exit" and value not in EXITS:
                 raise Refused("NOT_A_SETTING")
             looser = False
         else:
@@ -142,10 +147,10 @@ class Desk(Store):
         r = self.db.execute("SELECT signal FROM signals WHERE key=?", (key,)).fetchone()
         return json.loads(r[0]) if r else None
 
-    def raise_alert(self, key: str, ts: int, title: str, body: str) -> bool:
+    def raise_alert(self, key: str, ts: int, title: str, body: str, email: bool = True) -> bool:
         """The key makes an alert unique, so opening the app or a restart can't repeat it."""
         with self.db:
-            return self.db.execute("INSERT OR IGNORE INTO alerts VALUES(?,?,?,?,0)", (key, ts, title, body)).rowcount > 0
+            return self.db.execute("INSERT OR IGNORE INTO alerts VALUES(?,?,?,?,?)", (key, ts, title, body, int(not email))).rowcount > 0
 
     def unmailed(self, since: int) -> List[Dict[str, Any]]:
         return [dict(r) for r in self.db.execute("SELECT * FROM alerts WHERE mailed=0 AND ts>=? ORDER BY ts, key", (since,))]
@@ -156,6 +161,16 @@ class Desk(Store):
 
     def recent_alerts(self, count: int = 30) -> List[Dict[str, Any]]:
         return [dict(r) for r in self.db.execute("SELECT key, ts, title, body FROM alerts ORDER BY ts DESC, key LIMIT ?", (count,))]
+
+    # spikes, kept for a later test ----------------------------------------------------------------
+    def save_spike(self, coin: str, ts: int, spike: Dict[str, Any]) -> int:
+        with self.db:
+            self.db.execute("DELETE FROM spikes WHERE ts<?", (ts - 400 * DAY,))
+            return self.db.execute("INSERT INTO spikes(ts, coin, spike) VALUES(?,?,?)", (ts, coin, json.dumps(spike))).lastrowid
+
+    def spikes(self, since: int = 0, count: int = 50) -> List[Dict[str, Any]]:
+        return [dict(json.loads(r["spike"]), id=r["id"], ts=r["ts"], coin=r["coin"])
+                for r in self.db.execute("SELECT * FROM spikes WHERE ts>=? ORDER BY ts DESC, id DESC LIMIT ?", (since, count))]
 
     # backup ---------------------------------------------------------------------------------------
     def dump(self) -> Dict[str, Any]:
@@ -181,7 +196,7 @@ class Desk(Store):
 
     def forget_everything(self) -> None:
         with self.db:
-            for t in ("kv", "journal", "signals", "alerts", "fills"):
+            for t in ("kv", "journal", "signals", "alerts", "fills", "spikes"):
                 self.db.execute("DELETE FROM " + t)
 
 
@@ -204,6 +219,8 @@ def _number(e: Dict[str, Any], key: str, positive: bool = True) -> float:
 
 
 def _check_entry(e: Dict[str, Any]) -> None:
+    if is_spot(e):
+        return _check_spot(e)
     if e.get("kind") not in ("taken", "skipped") or e.get("coin") not in CONTRACTS or e.get("direction") not in (1, -1):
         raise Refused("BAD_ENTRY")
     if e["kind"] == "taken":
@@ -220,6 +237,44 @@ def _check_entry(e: Dict[str, Any]) -> None:
             raise Refused("BAD_STOP")
 
 
+def is_spot(e: Dict[str, Any]) -> bool:
+    return e.get("market") == "spot"
+
+
+def _check_spot(e: Dict[str, Any]) -> None:
+    """A coin that was bought. `contracts` holds the number of coins, which need not be whole."""
+    if e.get("kind") != "taken" or e.get("direction") != 1 or not re.fullmatch(r"[A-Z0-9]{1,20}", str(e.get("coin"))) or e.get("exit_rule") not in EXITS:
+        raise Refused("BAD_ENTRY")
+    if e.get("money") not in ("paper", "real"):
+        raise Refused("BAD_MONEY")
+    _number(e, "contracts")
+    _number(e, "stop")
+    if e.get("closed") is None and not _number(e, "first_stop") < _number(e, "entry"):
+        raise Refused("BAD_STOP")
+
+
+def buy_spot(desk: Desk, coin: str, price: float, usd: float, money: str, exit_rule: str, spike: Optional[int], now: int, eurusd: Optional[float],
+             budget: Optional[float], most: Optional[float], blocked: Optional[str]) -> int:
+    """Write down a coin that the owner says they bought. `budget` is for all spot coins, `most` is what the limits allow now, both in dollars.
+
+    No tested signal stands behind a spike, and the journal says so.
+    """
+    _number({"entry": price}, "entry")
+    _number({"amount": usd}, "amount")
+    if exit_rule not in EXITS:
+        raise Refused("BAD_ENTRY")
+    stop = first_stop(price, EXITS[exit_rule])
+    e = {"kind": "taken", "market": "spot", "money": money, "signal": None, "coin": coin, "direction": 1, "contracts": usd / price, "entry": price, "stop": stop,
+         "first_stop": stop, "exit_rule": exit_rule, "spike": spike, "emotion": None, "note": None, "broke": None, "created": now, "opened": now, "closed": None,
+         "exit": None, "fees": None, "funding": None, "eurusd": eurusd}
+    _check_spot(e)
+    others = [o for o in open_trades(desk) if o["money"] == money and is_spot(o)]
+    e["flags"] = [f for f, on in (("NO_SIGNAL", True), ("OVER_RISK", most is not None and usd > most * 1.05),
+                                  ("OVER_BUDGET", budget is not None and sum(cost_of(o) for o in others) + usd > budget * 1.001),
+                                  ("AVERAGED_DOWN", any(o["coin"] == coin and price < o["entry"] for o in others)), ("DURING_COOLDOWN", bool(blocked))) if on]
+    return desk.write(e)
+
+
 def add_entry(desk: Desk, e: Dict[str, Any], now: int, eurusd: Optional[float], equity: Optional[float],
               blocked: Optional[str]) -> int:
     """`equity` is the account in dollars, `blocked` the loss limit in force, if any.
@@ -232,14 +287,14 @@ def add_entry(desk: Desk, e: Dict[str, Any], now: int, eurusd: Optional[float], 
     if e["kind"] == "skipped":
         return desk.write(e)
     e.update(opened=now, first_stop=e["stop"], closed=None, exit=None, fees=None, funding=None, eurusd=eurusd)
-    flags, spec, s = [], CONTRACTS[e["coin"]], desk.settings(now)
-    others = [o for o in open_trades(desk) if o["money"] == e["money"]]
+    flags, s = [], desk.settings(now)
+    others = [o for o in open_trades(desk) if o["money"] == e["money"] and not is_spot(o)]
     if not e["signal"]:
         flags.append("NO_SIGNAL")
     if equity:
-        if risk_of(e, spec) > s["risk_per_trade"] * equity * 1.05:
+        if risk_of(e) > s["risk_per_trade"] * equity * 1.05:
             flags.append("OVER_RISK")
-        if sum(_notional(o) for o in others + [e]) > s["max_leverage"] * equity * 1.05:
+        if sum(cost_of(o) for o in others + [e]) > s["max_leverage"] * equity * 1.05:
             flags.append("OVER_LEVERAGE")
     if any(o["coin"] == e["coin"] and o["direction"] == e["direction"] and (e["entry"] - o["entry"]) * e["direction"] < 0 for o in others):
         flags.append("AVERAGED_DOWN")
@@ -259,7 +314,7 @@ def move_stop(desk: Desk, id: int, stop: float, equity: Optional[float] = None) 
         if (e["entry"] - stop) * e["direction"] <= 0:
             raise Refused("BAD_STOP")
         e["first_stop"] = e["stop"] = stop
-        if equity and risk_of(e, CONTRACTS[e["coin"]]) > desk.get("set.risk_per_trade", RISK_DEFAULTS["risk_per_trade"]) * equity * 1.05:
+        if equity and risk_of(e) > desk.get("set.risk_per_trade", RISK_DEFAULTS["risk_per_trade"]) * equity * 1.05:
             e["flags"].append("OVER_RISK")
     if (stop - e["stop"]) * e["direction"] < 0 and "WIDENED_STOP" not in e["flags"]:
         e["flags"].append("WIDENED_STOP")
@@ -285,22 +340,26 @@ def close_entry(desk: Desk, id: int, exit: float, fees: float, funding: float, n
         desk.put("set.equity_eur", max(0.01, held + result_eur(e)))
 
 
-def _notional(e: Dict[str, Any]) -> float:
-    return CONTRACTS[e["coin"]].notional(e["entry"], int(e["contracts"]))
+def cost_of(e: Dict[str, Any]) -> float:
+    return e["contracts"] * e["entry"] if is_spot(e) else CONTRACTS[e["coin"]].notional(e["entry"], int(e["contracts"]))
 
 
-def risk_of(e: Dict[str, Any], spec: ContractSpec) -> float:
+def _gain(e: Dict[str, Any], price: float) -> float:
+    """Dollars won if the trade ends at this price, before costs."""
+    return e["contracts"] * (price - e["entry"]) if is_spot(e) else CONTRACTS[e["coin"]].pnl(e["direction"], int(e["contracts"]), e["entry"], price)
+
+
+def risk_of(e: Dict[str, Any]) -> float:
     """Dollars lost if the stop is hit, before fees. Without a stop, everything the position is worth is at risk."""
     if e["stop"] is None:
-        return spec.notional(e["entry"], int(e["contracts"]))
-    return max(0.0, -spec.pnl(e["direction"], int(e["contracts"]), e["entry"], e["stop"]))
+        return cost_of(e)
+    return max(0.0, -_gain(e, e["stop"]))
 
 
 def result_eur(e: Dict[str, Any]) -> Optional[float]:
     if e["kind"] != "taken" or not e["closed"]:
         return None
-    gross = CONTRACTS[e["coin"]].pnl(e["direction"], int(e["contracts"]), e["entry"], e["exit"])
-    return (gross - e["fees"] - e["funding"]) / e["eurusd"]
+    return (_gain(e, e["exit"]) - e["fees"] - e["funding"]) / e["eurusd"]
 
 
 def open_trades(desk_or_entries: Any) -> List[Dict[str, Any]]:
@@ -311,9 +370,11 @@ def open_trades(desk_or_entries: Any) -> List[Dict[str, Any]]:
 def open_risks(entries: Sequence[Dict[str, Any]], margins: Dict[str, MarginModel], money: str) -> List[OpenRisk]:
     out = []
     for e in open_trades(entries):
-        if e["money"] == money:
-            spec, notional = CONTRACTS[e["coin"]], _notional(e)
-            out.append(OpenRisk(e["coin"], e["direction"], risk_of(e, spec), notional,
+        if e["money"] == money and is_spot(e):       # the same bet as a long future, but nothing is borrowed and nothing can be liquidated
+            out.append(OpenRisk(e["coin"], 1, risk_of(e), 0.0, 0.0))
+        elif e["money"] == money:
+            notional = cost_of(e)
+            out.append(OpenRisk(e["coin"], e["direction"], risk_of(e), notional,
                                 margins[e["coin"]].rate(e["direction"]) * notional))
     return out
 

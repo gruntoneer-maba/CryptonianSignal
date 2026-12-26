@@ -11,6 +11,7 @@
     <string name="channel_warnings">Avertizări</string>
     <string name="channel_alerts">Semnale și alerte</string>
     <string name="channel_alerts_quiet">Alerte în orele de liniște</string>
+    <string name="channel_spikes">Salturi și monede cumpărate</string>
     <string name="test_title">Alertă de test</string>
     <string name="test_text">Alertele de pe acest telefon funcționează.</string>
 </resources>

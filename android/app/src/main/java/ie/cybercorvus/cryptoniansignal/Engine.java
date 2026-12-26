@@ -67,6 +67,11 @@ final class Engine {
         return found.getJSONArray("alerts");
     }
 
+    /** Follows spot prices until the owner switches it off or the phone says stop. It returns only then. */
+    static void watch(Context c, FastWatch phone) {
+        module(c, "fast").callAttr("watch", desk(c), Words.phone(c), TimeZone.getDefault().getID(), phone);
+    }
+
     /** Keeps the key only if Coinbase says that it can do nothing but look. Returns "" or a code. */
     static String connectAccount(Context c, String text) throws GeneralSecurityException, IOException {
         try {

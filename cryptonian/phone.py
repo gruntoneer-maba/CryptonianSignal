@@ -30,7 +30,8 @@ STALLED = 45 * 60      # warn after this long without a quote
 class Connection:
     """GET over one compressed connection. Without this a pass costs several times more mobile data."""
 
-    def __init__(self) -> None:
+    def __init__(self, timeout: float = 20) -> None:
+        self._timeout = timeout
         self._conn: Optional[http.client.HTTPConnection] = None
         self._host = ""
 
@@ -39,7 +40,7 @@ class Connection:
         if self._conn is None or self._host != u.netloc:
             self.close()
             kind = http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection
-            self._conn, self._host = kind(u.netloc, timeout=20), u.netloc
+            self._conn, self._host = kind(u.netloc, timeout=self._timeout), u.netloc
         try:
             self._conn.request("GET", u.path + ("?" + u.query if u.query else ""), headers={
                 "User-Agent": "research-client", "Cache-Control": "no-cache", "Accept-Encoding": "gzip"})

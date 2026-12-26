@@ -6,6 +6,7 @@ It uses the real Coinbase API. This repository is public and Coinbase's data is 
 only, and its screenshots show only plain words: everything else is painted over, unless the prices are made up. It needs Pillow for that. The emulator needs root (no Play Store image).
 """
 import io
+import json
 import re
 import sqlite3
 import subprocess
@@ -48,7 +49,7 @@ def wait(what, test, seconds=90):
             return found
         time.sleep(2)
     shot("failure")
-    print(adb("logcat", "-d", "-s", "Recorder:*", "AndroidRuntime:E", "Engine:*", "Capacitor*:W", "chromium:W", "python.stderr:*", "ActivityManager:W")[-6000:])
+    print(adb("logcat", "-d", "-s", "Recorder:*", "Fast:*", "AndroidRuntime:E", "Engine:*", "Capacitor*:W", "chromium:W", "python.stderr:*", "ActivityManager:W")[-6000:])
     raise SystemExit("FAILED: " + what)
 
 
@@ -171,11 +172,39 @@ def desk(query):
             (Path(d) / f).write_bytes(adb("exec-out", "cat /data/data/%s/databases/%s 2>/dev/null" % (APP, f), check=False, binary=True))
         db = sqlite3.connect(str(Path(d) / "signals.sqlite"))
         try:
-            return db.execute(query).fetchone()[0]
+            return (db.execute(query).fetchone() or [None])[0]
         except sqlite3.Error:
             return 0
         finally:
             db.close()
+
+
+def watched(name):
+    """One figure of the live watch on spot prices."""
+    return json.loads(desk("SELECT value FROM kv WHERE key='%s'" % name) or "null") or {}
+
+
+def received():
+    """Bytes that reached the phone over any network."""
+    return sum(int(line.split()[1]) for line in shell("cat /proc/net/dev").splitlines() if ":" in line and not line.strip().startswith("lo:"))
+
+
+def practice_in_deep_sleep():
+    """How long an alert takes when the phone sleeps as deeply as Android allows."""
+    tap("Send a practice alert", scrolling=True)
+    wait("a practice alert is planned", lambda: watched("fast.practice").get("at"))
+    planned = watched("fast.practice")["at"]
+    shell("input keyevent HOME")
+    shell("dumpsys battery unplug")
+    shell("input keyevent SLEEP")
+    wait("deep sleep", lambda: "deep idle mode" in shell("dumpsys deviceidle force-idle deep"), 40)
+    began, bytes_before = time.time(), received()
+    wait("the practice alert arrives in deep sleep", lambda: watched("fast.practice").get("at") == planned and "delay" in watched("fast.practice"), 150)
+    time.sleep(max(0, 60 - (time.time() - began)))
+    p, used = watched("fast.practice"), (received() - bytes_before) / (time.time() - began) * 86_400 / 1e6
+    print("     the alert took %.2f seconds, phone state %d (2 is deep sleep). Data for the whole phone: about %.0f MB a day" % (p["delay"], p["asleep"], used), flush=True)
+    assert p["asleep"] == 2, p
+    assert "Practice spike alert" in shell("dumpsys notification --noredact")
 
 
 def keyboard():
@@ -262,6 +291,29 @@ def run(old_apk, apk):
     shell("input keyevent BACK")
     wait("the back button returns to the market", shows("Other coins"))
 
+    tap("Spot")
+    wait("spot coins are listed with their costs", shows("break even"))
+    print("     %d spot coins, %d with a known cost" % (len(watched("spot.list")["coins"]), len(watched("spot.costs"))), flush=True)
+    shot("04-spot")
+    tap("Spike alerts")
+    wait("the spike screen says that it is news", shows("not a buy signal"))
+    tap("Tells you when", scrolling=True)
+    wait("live prices arrive", lambda: watched("fast").get("coins", 0) > 20)
+    wait("the screen shows by itself that they arrive, although the phone's clock is wrong", lambda: shows("Last live price")() and not shows("Connecting")(), 60)
+    shot("04-spikes")
+    practice_in_deep_sleep()
+    n = passes()[0]
+    next_alarm()
+    wait("records during deep sleep, beside the live watch", grew(n))
+    shell("dumpsys deviceidle unforce")
+    shell("dumpsys battery reset")
+    shell("input keyevent WAKEUP")
+    shell("wm dismiss-keyguard")
+    shell("cmd statusbar expand-notifications")
+    tap("Practice spike alert")
+    wait("a tapped alert opens the spike screen", shows("The phone was in deep sleep"))
+    shot("04-practice")
+
     tap("More")
     tap("Settings")
     tap("Send a test notification", scrolling=True)
@@ -292,22 +344,13 @@ def run(old_apk, apk):
     assert "coinbase_key" not in kept() and desk("SELECT count(*) FROM kv WHERE key='account'") == 0, "a refused key must not be kept"
     shell("input keyevent HOME")
 
-    shell("dumpsys battery unplug")
-    shell("input keyevent SLEEP")
-    n = passes()[0]
-    wait("deep sleep", lambda: "deep idle mode" in shell("dumpsys deviceidle force-idle deep"))
-    next_alarm()
-    wait("records during deep sleep", grew(n))
-    shell("dumpsys deviceidle unforce")
-    shell("dumpsys battery reset")
-    shell("input keyevent WAKEUP")
-    shell("wm dismiss-keyguard")
-
     n, old = passes()[0], pid()
+    heard = watched("fast")["last"]
     shell("kill -9 " + old)
     next_alarm()
     wait("records again after Android kills the app", grew(n))
     assert pid() != old
+    wait("and follows the spot prices again", lambda: watched("fast")["last"] > heard + 5)
 
     n = passes()[0]
     boot = "cat /proc/sys/kernel/random/boot_id"
@@ -378,6 +421,9 @@ def run(old_apk, apk):
     time.sleep(25)
     assert passes()[0] == n, "it kept recording after it was stopped"
     print("ok   stays stopped")
+    heard = watched("fast")["last"]
+    time.sleep(35)
+    assert watched("fast")["last"] == heard, "the live watch went on after recording was stopped"
     assert "FATAL EXCEPTION" not in adb("logcat", "-d", "-b", "crash"), adb("logcat", "-d", "-b", "crash")
 
 

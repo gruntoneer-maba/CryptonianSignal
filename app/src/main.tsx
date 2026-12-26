@@ -16,6 +16,7 @@ import { Coin, Market } from "./screens/Market";
 import { Performance } from "./screens/Performance";
 import { Settings } from "./screens/Settings";
 import { Signal } from "./screens/Signal";
+import { SpotCoin, SpotMarket, Spikes } from "./screens/Spot";
 import { Strategies } from "./screens/Strategies";
 import { Today } from "./screens/Today";
 import { Mark } from "./board/core";
@@ -30,7 +31,7 @@ const ICONS: Record<string, string> = {
 const Icon = ({ name }: { name: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[name]} stroke-width={name === "more" ? 3 : undefined} /></svg>;
 
 const TABS = ["today", "market", "calculator", "journal"], EXTRA = ["strategies", "performance", "settings", "help"];
-const UNDER: Record<string, string> = { signal: "today", coin: "market", trade: "journal", entry: "journal", about: "help", account: "settings" };
+const UNDER: Record<string, string> = { signal: "today", coin: "market", spot: "market", spikes: "market", trade: "journal", entry: "journal", about: "help", account: "settings" };
 
 function route() {
   const [path = "", query = ""] = location.hash.replace(/^#\/?/, "").split("?");
@@ -43,6 +44,8 @@ function screen(r: ReturnType<typeof route>): [title: string, body: ComponentChi
     case "signal": return [t("signal"), <Signal id={r.id} />];
     case "market": return [t("market"), <Market />];
     case "coin": return [r.id, <Coin coin={r.id} />];
+    case "spot": return r.id ? [r.id, <SpotCoin coin={r.id} spike={r.query.get("spike")} />] : [t("market"), <SpotMarket />];
+    case "spikes": return [t("spikes"), <Spikes />];
     case "calculator": return [t("calculator"), <Calculator />];
     case "strategies": return [t("strategies"), <Strategies />];
     case "journal": return [t("journal"), <Journal />];
@@ -96,9 +99,12 @@ function App() {
     addEventListener("hashchange", move);
     return () => removeEventListener("hashchange", move);
   }, []);
+  const follow = useCallback(() => { void native.opened().then(({ route: to }) => { if (to) go(to); }); }, []); // a tapped notification opens its own screen
+  useEffect(follow, [follow]);
+  useChanged(follow);
   if (!me) return error ? <main style={{ paddingTop: "4rem" }}><Notice kind="bad" title={t("crash")} text={error}><Button onClick={load}>{t("retry")}</Button></Notice></main> : null;
   if (!me.values.welcomed) return <Mine.Provider value={me}><Welcome /></Mine.Provider>;
-  const [title, body] = screen(r), top = TABS.includes(r.name) || r.name === "more";
+  const [title, body] = screen(r), top = TABS.includes(r.name) || r.name === "more" || (r.name === "spot" && !r.id);
   const here = UNDER[r.name] ?? r.name;
   const link = (k: string, kind: string) => {
     const on = here === k || (k === "more" && !TABS.includes(here));

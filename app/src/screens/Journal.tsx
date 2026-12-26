@@ -13,11 +13,11 @@ export function Journal() {
   const view = useView<any>("journal");
   return (
     <Loaded of={view}>{(d) => <>
-      {d.read_only ? <p class="quiet">{t("made_up_journal")}</p> : <div class="buttons"><Button kind="main" onClick={() => go("trade")}>{t("add_trade")}</Button><Button onClick={() => go("account")}>{t("account")}</Button></div>}
+      {d.read_only ? <p class="quiet">{t("made_up_journal")}</p> : <div class="buttons"><Button kind="main" onClick={() => go("trade")}>{t("add_trade")}</Button><Button onClick={() => go("spot")}>{t("bought")}</Button><Button onClick={() => go("account")}>{t("account")}</Button></div>}
       {!d.rows.length ? <Notice title={t("journal_empty")} text={t("journal_empty_text")} /> : (
         <ul class="rows">{d.rows.map((e: any, i: number) => (
           <li key={e.id ?? i}><a class="row" href={"#/entry/" + (e.id ?? i)}>
-            <span><b>{e.coin}</b> <Side d={e.direction} /><small>{t(e.kind === "skipped" ? "skipped" : e.money)}, {moment(e.created ?? e.opened)}{e.coinbase ? ", " + t("from_coinbase") : ""}{e.flags?.length ? ", " + e.flags.map((f: string) => code("flag_", f)).join(", ") : ""}</small></span>
+            <span><b>{e.coin}</b> {e.market === "spot" ? <Chip>{t("spot")}</Chip> : <Side d={e.direction} />}<small>{t(e.kind === "skipped" ? "skipped" : e.money)}, {moment(e.created ?? e.opened)}{e.coinbase ? ", " + t("from_coinbase") : ""}{e.flags?.length ? ", " + e.flags.map((f: string) => code("flag_", f)).join(", ") : ""}</small></span>
             <span>{e.kind === "skipped" ? "" : e.closed ? eur(e.result_eur, true) : t("risk_open_one")}</span>
           </a></li>
         ))}</ul>
@@ -35,18 +35,19 @@ export function Entry({ id }: { id: string }) {
     <Loaded of={view}>{(d) => {
       const e = d.rows.find((x: any, i: number) => String(x.id ?? i) === id);
       if (!e) return <p>{t("journal_empty")}</p>;
-      const taken = e.kind === "taken", running = taken && !e.closed;
+      const taken = e.kind === "taken", running = taken && !e.closed, spot = e.market === "spot";
       return <>
-        <div class="chips"><Side d={e.direction} /><Chip>{t(taken ? e.money : "skipped")}</Chip>{e.coinbase && <Chip>{t("from_coinbase")}</Chip>}{(e.flags ?? []).map((f: string) => <Chip key={f} kind="warn">{code("flag_", f)}</Chip>)}</div>
+        <div class="chips">{spot ? <Chip>{t("spot")}</Chip> : <Side d={e.direction} />}<Chip>{t(taken ? e.money : "skipped")}</Chip>{e.coinbase && <Chip>{t("from_coinbase")}</Chip>}{(e.flags ?? []).map((f: string) => <Chip key={f} kind="warn">{code("flag_", f)}</Chip>)}</div>
         <Facts>
           <Fact name={t("coin")}>{e.coin}</Fact>
           {e.signal && <Fact name={t("signal")}>{code("name_", String(e.signal).split(":")[0]!)}</Fact>}
           {taken && <>
             {e.closed && <Fact name={t("result")} strong>{eur(e.result_eur, true)}</Fact>}
-            <Fact name={t("contracts")}>{plain(e.contracts, 0)}</Fact>
+            {spot ? <Fact name={t("bought_for")}>{"$" + plain(e.contracts * e.entry)}<small>{price(e.contracts)} {e.coin}</small></Fact> : <Fact name={t("contracts")}>{plain(e.contracts, 0)}</Fact>}
+            {spot && <Fact name={t("spike_exit")}>{code("rule_", e.exit_rule)}</Fact>}
             <Fact name={t("entry")}>{price(e.entry)}</Fact>
             <Fact name={t("stop")} note={running && e.stop === null ? t("stop_missing") : undefined}>{e.stop === null ? t("not_set") : price(e.stop)}</Fact>
-            {e.closed && <><Fact name={t("exit")}>{price(e.exit)}</Fact><Fact name={t("fees_usd")}>{plain(e.fees)}</Fact><Fact name={t("funding_usd")} note={e.funding_source ? t(e.funding_source === "recorded" ? "funding_estimated" : "funding_unknown") : undefined}>{plain(e.funding)}</Fact></>}
+            {e.closed && <><Fact name={t("exit")}>{price(e.exit)}</Fact><Fact name={t("fees_usd")}>{plain(e.fees)}</Fact>{!spot && <Fact name={t("funding_usd")} note={e.funding_source ? t(e.funding_source === "recorded" ? "funding_estimated" : "funding_unknown") : undefined}>{plain(e.funding)}</Fact>}</>}
             <Fact name={t("opened_at", { time: "" }).trim()}>{moment(e.opened)}</Fact>
             {e.closed && <Fact name={t("closed_at", { time: "" }).trim()}>{moment(e.closed)}</Fact>}
           </>}
@@ -81,7 +82,7 @@ function CloseTrade({ e, onDone, onCancel }: Done) {
       <div class="form">
         <Field label={t("exit")} inputMode="decimal" value={exit} onInput={setExit} />
         <Field label={t("fees_usd")} inputMode="decimal" value={fees} onInput={setFees} />
-        <Field label={t("funding_usd")} note={t("funding_usd_help")} value={funding} onInput={setFunding} />
+        {e.market !== "spot" && <Field label={t("funding_usd")} note={t("funding_usd_help")} value={funding} onInput={setFunding} />}
         <Select label={t("emotion")} value={feel} onChange={setFeel} options={moods()} />
         <Field label={t("broke")} value={broke} onInput={setBroke} maxLength={200} />
         <div class="buttons"><Button kind="main" onClick={save}>{t("save")}</Button><Button onClick={onCancel}>{t("cancel")}</Button></div>

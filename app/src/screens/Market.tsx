@@ -3,12 +3,13 @@ import { compact, moment, percent, plain, price } from "../format";
 import { code, t } from "../i18n";
 import { badge, Change } from "../board/parts";
 import { Chip, Fact, Facts, Loaded, Notice, Section, useView } from "../ui";
+import { Halves } from "./Spot";
 
 const yearly = (hourly: number | null) => (hourly === null ? null : hourly * 24 * 365);
 
 export function Market() {
   const view = useView<any>("market");
-  return (
+  return <><Halves on="market" />
     <Loaded of={view}>{(d) => {
       if (!d.rows.length) return <Notice title={t("data_none")} text={t("market_empty")} />;
       const mine = d.rows.filter((r: any) => d.mine.includes(r.coin)), rest = d.rows.filter((r: any) => !d.mine.includes(r.coin));
@@ -18,8 +19,7 @@ export function Market() {
         {rest.length > 0 && <Section title={t(mine.length ? "other_coins" : "market")}><Coins rows={rest} /></Section>}
         {d.feed.last && <p class="quiet">{t("updated", { time: moment(d.feed.last) })}. {t("positive_pays")}</p>}
       </>;
-    }}</Loaded>
-  );
+    }}</Loaded></>;
 }
 
 const Coins = ({ rows }: { rows: any[] }) => (

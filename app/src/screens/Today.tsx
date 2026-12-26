@@ -7,6 +7,7 @@ import { Lines } from "../charts";
 import { Core } from "../board/core";
 import { usePace } from "../board/pace";
 import { Circuit, Funding, Meter, Mini, Panel, States, Ticker } from "../board/parts";
+import { SpikePanel } from "./Spot";
 import { useState } from "preact/hooks";
 
 const ORBIT = 12;
@@ -28,6 +29,8 @@ export function Today() {
           {d.stand_aside && !usable.length && <p>{code("why_", d.stand_aside)}</p>}
           {signals.length > 0 && <ul class="rows">{signals.map((s) => <li key={s.key}><SignalRow s={s} equity={values.equity_eur} /></li>)}</ul>}
         </Panel>
+
+        {real && <SpikePanel />}
 
         {real && !device.notifications && <Notice kind="warn" title={t("allow_notifications")} text={t("need_notifications")}><Button onClick={() => go("settings")}>{t("open_settings")}</Button></Notice>}
         {real && (d.feed.last === null
