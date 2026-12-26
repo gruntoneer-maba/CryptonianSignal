@@ -32,7 +32,7 @@ PLAIN_DEFAULTS: Dict[str, Any] = {
     "strategies_off": [],
     "quiet": {"on": False, "from": "22:00", "to": "07:00"},
     "alert_signals": True, "alert_warnings": True,
-    "language": "auto", "theme": "auto", "demo": False, "welcomed": False,
+    "language": "auto", "theme": "dark", "motion": True, "demo": False, "welcomed": False,
 }
 FLAGS = ("NO_SIGNAL", "OVER_RISK", "OVER_LEVERAGE", "AVERAGED_DOWN", "WIDENED_STOP", "DURING_COOLDOWN")
 

@@ -49,7 +49,7 @@ def filled(phone):
 
 
 def test_an_empty_phone_shows_every_screen_without_failing(phone):
-    for view in ("today", "market", "strategies", "performance", "journal", "settings", "backup"):
+    for view in ("today", "board", "market", "strategies", "performance", "journal", "settings", "backup"):
         assert "error" not in phone(view), view
     t = phone("today")
     assert t["stand_aside"] == "NO_STRATEGY_PASSED" and t["signals"] == [] and t["feed"]["stale"] and t["days"] == 0
@@ -61,7 +61,7 @@ def test_no_strategy_ever_runs_on_real_prices_until_one_is_approved(filled, monk
         raise AssertionError("a strategy was run on real prices")
     monkeypatch.setattr("cryptonian.strategies._Rule.decide", forbidden)
     monkeypatch.setattr("cryptonian.benchmarks.SimpleTrend.decide", forbidden)
-    for view in ("today", "market", "strategies", "performance", "journal"):
+    for view in ("today", "board", "market", "strategies", "performance", "journal"):
         assert filled(view)["label"] == "REAL"
     t = filled("today")
     assert t["stand_aside"] == "NO_STRATEGY_PASSED" and t["signals"] == t["positions"] == []
@@ -140,6 +140,29 @@ def test_the_journal_from_entry_to_performance(filled):
     assert mine["mistakes_eur"] == pytest.approx(-8.0) and mine["followed_eur"] == pytest.approx(7.4) and mine["funding_eur"] == pytest.approx(0.2)
     assert set(mine["by_flag"]) == {"NO_SIGNAL", "ADMITTED"} and mine["by_mood"]["fomo"][0] == 1
     assert p["mine"]["real"]["trades"] == 0
+
+
+def test_the_first_screen_shows_what_was_recorded_and_no_result_before_a_strategy_passed(filled):
+    b = filled("board")
+    assert b["paper"] is None and b["signals"] == [] and b["stand_aside"] == "NO_STRATEGY_PASSED"
+    assert [c["coin"] for c in b["charts"]] == ["BTC", "ETH"] and all(len(c["candles"]) == 72 and len(c["candles"][0]) == 6 for c in b["charts"])
+    assert len(b["wave"]["hours"]) == 48 and b["wave"]["hours"][-1][0] == NOW // HOUR * HOUR - HOUR
+    assert [r["coin"] for r in b["market"]] == ["BTC", "ETH"] and all(len(r["trail"]) == 24 for r in b["market"])
+    steps = {x["name"]: x["steps"] for x in b["steps"]}
+    assert steps["A-trend"] == ["done", "now", "later", "later"]
+    assert steps["D-crowded"] == ["now", "later", "later", "later"] and steps["E-basis"] == []
+
+
+def test_the_paper_total_is_the_sum_of_the_strategies(phone):
+    phone("change", key="demo", value=True)
+    b, p = phone("board"), phone("performance")
+    total = b["paper"]
+    assert b["label"] == "MADE_UP" and total["trades"] == sum(x["trades"] for x in p["strategies"]) and total["wins"] == sum(x["wins"] for x in p["strategies"])
+    open_now = sum(x["result_eur"] for x in b["positions"])
+    fees = sum(x["net_eur"] for x in p["strategies"])  # closed trades only, so the rest must come from open ones and their costs
+    assert total["result_eur"] == pytest.approx(fees + open_now, abs=60)
+    assert total["line"][-1][1] == total["result_eur"] and total["fall_eur"] >= 0 and len(total["last"]) == 4
+    assert {x["name"]: x["steps"] for x in b["steps"]}["A-trend"][:3] == ["done"] * 3
 
 
 def test_made_up_mode_shows_a_full_signal_and_protects_the_real_journal(phone):

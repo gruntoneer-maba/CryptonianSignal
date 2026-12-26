@@ -27,6 +27,7 @@ from .strategies import GRIDS
 from .universe import QUOTE_DAYS
 
 FRAME = 4 * HOUR
+PAPER_NEEDS = {"days": 56, "signals": 30}
 IDEAS = ("A-trend", "B-breakout", "C-pullback", "D-crowded", "E-basis", "F-squeeze")
 
 
@@ -186,17 +187,62 @@ def recorded_days(recording: Store) -> int:
     return min(recording.quote_days(c.product_id) for c in CONTRACTS.values())
 
 
+def board(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    """Everything on the first screen, taken from one moment."""
+    out = today(s, desk, recording, a)
+    shown = list(dict.fromkeys([x["coin"] for x in out["signals"]] + [r["coin"] for r in out["regimes"]]))[:2]
+    recent = {c: [b for b in s.candles.get(c) or () if s.now - 2 * DAY <= b.start < s.now] for c in s.snapshots}
+    out["market"] = [dict(r, trail=[b.close for b in recent[r["coin"]][-24:]]) for r in market(s, desk, recording, a)["rows"]]
+    out["charts"] = [{"coin": c, "candles": [list(b) for b in _bars(s, c, 12)]} for c in shown]
+    out["wave"] = {"coin": "BTC", "hours": [[b.start, b.close / b.open - 1] for b in recent.get("BTC", ())]}
+    out["steps"] = [{"name": r["name"], "status": r["status"], "steps": _steps(r, out["days"])} for r in strategies(s, desk, recording, a)["rows"]]
+    out["paper"] = _paper_total(s)
+    return out
+
+
+def _steps(r: Dict[str, Any], days: int) -> List[str]:
+    """How far an idea has come: written, quotes recorded, tested on real prices, paper traded for long enough."""
+    if r["status"] == "RESEARCH_ONLY":
+        return []
+    passed = r["status"] in ("PAPER", "PAUSED")
+    done = [r["settings_tried"] > 0, passed or days >= QUOTE_DAYS, passed,
+            r["paper_days"] >= PAPER_NEEDS["days"] and r["paper"]["trades"] >= PAPER_NEEDS["signals"]]
+    reached = done.index(False) if False in done else len(done)
+    return ["done" if i < reached else "now" if i == reached else "later" for i in range(len(done))]
+
+
+def _paper_total(s: Scene) -> Optional[Dict[str, Any]]:
+    """Paper trading of all strategies added up. Each one has an account of its own, so this is a sum, not one account."""
+    if not s.engines or not s.eurusd:
+        return None
+    lines = [[p for p in e.out.equity if p[0] > (s.paper_since or 0)] for e in s.engines.values()]
+    total: Dict[int, float] = {}
+    for line in lines:
+        for t, v in line:
+            total[t] = total.get(t, 0.0) + (v - PAPER_USD) / s.eurusd
+    points = sorted(total.items())
+    best = fall = 0.0
+    for _, v in points:
+        best = max(best, v)
+        fall = max(fall, best - v)
+    closed = sorted(((t.closed, name, t) for name, e in s.engines.items() for t in e.out.trades), key=lambda x: x[:2], reverse=True)
+    return {"result_eur": points[-1][1] if points else 0.0, "fall_eur": fall, "line": _line(points), "trades": len(closed), "since": s.paper_since,
+            "wins": sum(t.net > 0 for _, _, t in closed),
+            "last": [{"strategy": name, "coin": t.underlying, "direction": t.direction, "entry": t.entry, "exit": t.exit, "closed": ts,
+                      "result_eur": t.net / s.eurusd} for ts, name, t in closed[:4]]}
+
+
 def signal(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
     for name, e in s.engines.items():
         for g in e.out.signals:
             if signal_key(name, g) == a["key"]:
                 out = describe(s, desk, name, e, g)
-                out["candles"] = [list(b[:5]) for b in _bars(s, g.underlying, 20)]
+                out["candles"] = [list(b) for b in _bars(s, g.underlying, 20)]
                 out["expired"] = s.clock >= out["expires"]
                 return out
     kept = desk.signal(a["key"]) if s.label == REAL else None
     if kept:  # no longer in the replay, for example because Coinbase corrected a candle: show it as it was sent
-        return dict(kept, candles=[list(b[:5]) for b in _bars(s, kept["coin"], 20)], expired=s.clock >= kept["expires"], withdrawn=True)
+        return dict(kept, candles=[list(b) for b in _bars(s, kept["coin"], 20)], expired=s.clock >= kept["expires"], withdrawn=True)
     raise Refused("NO_SUCH_SIGNAL")
 
 
@@ -223,7 +269,7 @@ def coin(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str,
     row = next((r for r in market(s, desk, recording, a)["rows"] if r["coin"] == name), None)
     since = s.clock - 14 * DAY
     out: Dict[str, Any] = {"label": s.label, "coin": name, "row": row, "size": CONTRACTS[name].size, "tick": CONTRACTS[name].tick,
-                           "candles": [list(b[:5]) for b in _bars(s, name, 20)],
+                           "candles": [list(b) for b in _bars(s, name, 20)],
                            "funding": [[t, r] for t, r in sorted(s.funding.get(name, {}).items()) if t >= since],
                            "open_interest": [], "basis": [], "margin": None, "problems": []}
     x = s.snapshots.get(name)
@@ -306,7 +352,7 @@ def strategies(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dic
                      "settings_tried": math.prod(len(v) for v in GRIDS[name].values()) if name in GRIDS else 0,
                      "past": history(s.past.get(name, ())), "paper": history(engine.out.trades if engine else ()),
                      "paper_days": (s.now - s.paper_since) // DAY if engine and s.paper_since else 0})
-    return {"label": s.label, "rows": rows, "days": recorded_days(recording), "days_needed": QUOTE_DAYS, "paper_needs": {"days": 56, "signals": 30}}
+    return {"label": s.label, "rows": rows, "days": recorded_days(recording), "days_needed": QUOTE_DAYS, "paper_needs": PAPER_NEEDS}
 
 
 def _line(points: Sequence[Tuple[int, float]], most: int = 160) -> List[List[float]]:
@@ -430,7 +476,7 @@ def forget(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[st
 
 
 VIEWS: Dict[str, Callable[[Scene, Desk, Store, Dict[str, Any]], Dict[str, Any]]] = {f.__name__: f for f in (
-    today, signal, market, coin, calculate, strategies, performance, journal, journal_add, journal_stop, journal_close, journal_delete,
+    today, board, signal, market, coin, calculate, strategies, performance, journal, journal_add, journal_stop, journal_close, journal_delete,
     reviewed, settings, change, backup, restore, forget)}
 
 

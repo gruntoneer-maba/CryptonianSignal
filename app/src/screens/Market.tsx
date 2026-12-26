@@ -1,6 +1,7 @@
 import { Candles, Lines } from "../charts";
 import { compact, moment, percent, plain, price } from "../format";
 import { code, t } from "../i18n";
+import { badge, Change } from "../board/parts";
 import { Chip, Fact, Facts, Loaded, Notice, Section, useView } from "../ui";
 
 const yearly = (hourly: number | null) => (hourly === null ? null : hourly * 24 * 365);
@@ -23,9 +24,10 @@ export function Market() {
 
 const Coins = ({ rows }: { rows: any[] }) => (
   <ul class="rows">{rows.map((r) => (
-    <li key={r.coin}><a class="row" href={"#/coin/" + r.coin}>
+    <li key={r.coin}><a class="row coin-row" href={"#/coin/" + r.coin}>
+      <i class="round" style={badge(r.coin)} aria-hidden="true">{r.coin.slice(0, 5)}</i>
       <span><b>{r.coin}</b> {r.stale && <Chip kind="warn">{t("stale")}</Chip>}<small>{t("funding")} {t("funding_year", { x: percent(yearly(r.funding), 1, true) })}</small></span>
-      <span>{price(r.price)}<small>{r.change === null ? code("regime_", r.regime) : percent(r.change, 1, true)}</small></span>
+      <span>{price(r.price)}<small>{r.change === null ? code("regime_", r.regime) : <Change x={r.change} />}</small></span>
     </a></li>
   ))}</ul>
 );
@@ -40,7 +42,7 @@ export function Coin({ coin }: { coin: string }) {
         <Candles candles={d.candles} format={price} label={t("price_chart")} />
         {r && <Facts>
           <Fact name={t("price")} strong>{price(r.price)}</Fact>
-          <Fact name={t("change_day")}>{percent(r.change, 2, true)}</Fact>
+          <Fact name={t("change_day")}><Change x={r.change} digits={2} /></Fact>
           <Fact name={t("regime_title")}>{code("regime_", r.regime)}</Fact>
           <Fact name={t("funding_hour")} note={t("positive_pays")}>{percent(r.funding, 4, true)}<small>{t("funding_year", { x: percent(yearly(r.funding), 1, true) })}</small></Fact>
           <Fact name={t("basis")}>{percent(r.basis, 3, true)}</Fact>

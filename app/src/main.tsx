@@ -1,4 +1,5 @@
 import "@fontsource-variable/atkinson-hyperlegible-next/index.css";
+import "@fontsource-variable/jetbrains-mono/index.css";
 import "./style.css";
 import { Capacitor, SystemBars, SystemBarsStyle } from "@capacitor/core";
 import { render } from "preact";
@@ -16,6 +17,8 @@ import { Settings } from "./screens/Settings";
 import { Signal } from "./screens/Signal";
 import { Strategies } from "./screens/Strategies";
 import { Today } from "./screens/Today";
+import { Mark } from "./board/core";
+import { clock } from "./format";
 import { attempt, back, Button, changed, go, Notice, Toast, useChanged } from "./ui";
 
 const ICONS: Record<string, string> = {
@@ -65,7 +68,7 @@ function useMeFromPhone() {
   }, []);
   useEffect(load, [load]);
   useChanged(load);
-  useTheme(me?.values.theme ?? "auto");
+  useTheme(me?.values.theme ?? "dark");
   return { me, error, load };
 }
 
@@ -105,8 +108,11 @@ function App() {
         {me.values.demo && <div class="made-up" role="note"><p><b>{t("made_up")}.</b> {t("made_up_text")}</p>
           <button type="button" class="link" onClick={async () => { await attempt(() => ask("change", { key: "demo", value: false })); go("today"); changed(); }}>{t("leave_made_up")}</button></div>}
         <header class={"top" + (top ? "" : " inner")}>
+          {r.name === "today" && <Mark />}
           {!top && <button type="button" class="icon" aria-label={t("back")} onClick={back}><Icon name="back" /></button>}
-          <h1>{title}</h1>
+          {r.name === "today" ? <><h1 class="brand" aria-label={"CryptonianSignal, " + title}><span>Cryptonian</span><span class="second">Signal</span></h1>
+            {!me.values.demo && <span class={"rec" + (me.device.recording && !me.device.stalled ? "" : " off")}>{t(me.device.recording ? "rec_on" : "rec_off")}{me.device.recording && me.device.last > 0 && " " + clock(me.device.last)}</span>}</>
+            : <h1>{title}</h1>}
           {r.name !== "help" && <a class="icon" href="#/help" aria-label={t("help")} style={{ color: "inherit" }}><Icon name="help" /></a>}
         </header>
         <main key={r.key + me.values.demo + document.documentElement.lang}><Guard>{body}</Guard></main>

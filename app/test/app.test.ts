@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { BackupError, fromBase64, seal, toBase64, unseal } from "../src/backup";
-import { spread, ticks } from "../src/charts";
+import { struggling } from "../src/board/pace";
+import { lean, place } from "../src/board/core";
+import { averages, spread, ticks } from "../src/charts";
 import { eur, percent, plain, price, typed } from "../src/format";
 import { code, problem, reason, setLanguage, t, type Key } from "../src/i18n";
 import { en } from "../src/i18n/en";
@@ -109,6 +111,31 @@ describe("charts", () => {
   it("put round numbers on the axis, inside the range", () => {
     expect(ticks(46_100, 52_400)).toEqual([48_000, 50_000, 52_000]);
     expect(ticks(5, 5)).toEqual([5]);
+  });
+
+  it("average only full windows", () => expect(averages([1, 2, 3, 4], 2)).toEqual([null, 1.5, 2.5, 3.5]));
+
+  it("leave the needle level without a signal, and never beyond full long or short", () => {
+    expect([lean([]), lean([1, -1]), lean([1, 1]), lean([-1])]).toEqual([0, 0, 1, -1]);
+  });
+
+  it("keep ring, dial and orbit apart and inside the panel at every width", () => {
+    for (let w = 260; w <= 1000; w += 10) {
+      const p = place(w), badge = Math.min(36, p.orbit[2] * 0.35) / 2;
+      const gap = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!) - a[2]! - b[2]!;
+      expect(gap(p.wave, p.dial), "ring " + w).toBeGreaterThan(5);
+      expect(gap(p.orbit, p.dial), "orbit " + w).toBeGreaterThan(w < 520 ? 10 : badge);
+      expect(p.orbit[0] + p.orbit[2] + badge, "right " + w).toBeLessThanOrEqual(w);
+      expect(p.orbit[1] + p.orbit[2] + badge, "bottom " + w).toBeLessThanOrEqual(p.h);
+      expect(p.wave[0] - p.wave[2] * 1.49, "left " + w).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it("stop moving on a phone that can't keep up, and only there", () => {
+    expect(struggling(Array(180).fill(16.7))).toBe(false);
+    expect(struggling([...Array(80).fill(33), 400, 500])).toBe(false);          // a hiccup is not a slow phone
+    expect(struggling(Array(20).fill(150))).toBe(true);
+    expect(struggling([900, 900])).toBe(false);                                 // too little to judge
   });
 
   it("keep labels apart, in order and inside the picture", () => {

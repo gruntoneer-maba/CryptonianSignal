@@ -26,6 +26,15 @@ cryptonian/ the engine: Python, copied into the app unchanged by Chaquopy
 - **No WebSocket.** Signals come from closed 4-hour candles, so asking every ten minutes loses nothing and keeps the
   battery alive.
 
+## The first screen
+
+It looks like a trading desk: dark panels, a price ticker, candles, a ring and an orbit of coins. Every figure comes from
+the engine. The 48 spokes of the ring are BTC's last 48 hourly moves, the coins show their last 24 hours, and the needle
+moves only when there is a signal you may follow. The threads between them are decoration. Nothing on it is a forecast
+or a probability. A stamp at the top says "Paper only", or "Simulation" when the prices are made up. Movement stops
+off screen, when the phone asks for less motion, with the switch in Settings, or by itself on a phone that draws fewer
+than 25 pictures a second.
+
 ## Alerts
 
 | Alert | When |
@@ -77,9 +86,9 @@ To see the screens in a desktop browser: `cd app && npm run build && python dev/
 Release builds read `CRYPTONIAN_KEYSTORE` and `CRYPTONIAN_KEYSTORE_PASSWORD`. The signing key is never in this
 repository. Build releases from `main`: the version number is the number of commits. An update keeps the recording as
 long as the application ID, the signing key and the name `market.sqlite` stay the same, and
-`android/smoke_test.py` tests exactly that against the first recorder.
+`android/smoke_test.py` tests exactly that against the version before.
 
 ## Third-party parts
 
 Python (PSF licence), Chaquopy (MIT), Capacitor (MIT), AndroidX (Apache 2.0), Preact (MIT), Atkinson Hyperlegible Next
-(SIL OFL 1.1), certifi (MPL 2.0), OpenSSL (Apache 2.0), SQLite (public domain) and tzdata (Apache 2.0).
+and JetBrains Mono (SIL OFL 1.1), certifi (MPL 2.0), OpenSSL (Apache 2.0), SQLite (public domain) and tzdata (Apache 2.0).

@@ -167,6 +167,7 @@ function Look() {
     <Part title="s_look">
       <Choice label={t("language")} value={values.language} onChange={(v) => set("language", v)} options={[["auto", t("auto")], ["en", "English"], ["ro", "Română"]]} />
       <Choice label={t("theme")} value={values.theme} onChange={(v) => set("theme", v)} options={[["auto", t("auto")], ["light", t("light")], ["dark", t("dark")]]} />
+      <Switch label={t("motion")} note={t("motion_text")} on={values.motion} onChange={(v) => set("motion", v)} />
     </Part>
   );
 }
