@@ -178,6 +178,10 @@ def desk(query):
             db.close()
 
 
+def keyboard():
+    return "mInputShown=true" in shell("dumpsys input_method")
+
+
 def write(label, text):
     """Type into the box under this label, then put the keyboard away."""
     tap(label, scrolling=True)
@@ -185,8 +189,10 @@ def write(label, text):
     shell("input keycombination 113 29; input keyevent 67")      # select all, delete
     for i in range(0, len(text), 60):
         shell("input text '%s'" % text[i:i + 60].replace(" ", "%s"))
-    shell("input keyevent 111")
-    time.sleep(1)
+    if keyboard():                                               # without a keyboard, "back" would leave the screen
+        shell("input keyevent BACK")
+        wait("the keyboard is gone", lambda: not keyboard())
+    time.sleep(1)                                                # the menu moves back to the bottom
 
 
 def kept():
