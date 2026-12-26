@@ -493,6 +493,7 @@ def spikes(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[st
     """How well the watch works, and what it has seen."""
     fast, now = desk.get("fast"), s.clock
     if fast:
+        now -= fast.get("lag", 0)                      # Coinbase's time: the phone's own clock may be wrong
         since = max(fast["since"], now - DAY)
         if fast["last"] and not fast.get("paused") and now - fast["last"] > 60:       # it is away right now
             fast["gaps"] = fast["gaps"] + [[fast["last"], now - fast["last"]]]

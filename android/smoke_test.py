@@ -299,6 +299,7 @@ def run(old_apk, apk):
     wait("the spike screen says that it is news", shows("not a buy signal"))
     tap("Tells you when", scrolling=True)
     wait("live prices arrive", lambda: watched("fast").get("coins", 0) > 20)
+    wait("the screen shows by itself that they arrive, although the phone's clock is wrong", lambda: shows("Last live price")() and not shows("Connecting")(), 60)
     shot("04-spikes")
     practice_in_deep_sleep()
     n = passes()[0]

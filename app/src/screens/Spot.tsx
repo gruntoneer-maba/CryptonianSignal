@@ -1,5 +1,5 @@
 /** Coinbase spot: the coins that are watched, the spikes that were seen, and coins the owner bought. */
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { badge, Change, Panel } from "../board/parts";
 import { ask, native } from "../engine";
 import { clock, compact, moment, percent, plain, price, typed } from "../format";
@@ -46,6 +46,8 @@ const Coins = ({ rows }: { rows: any[] }) => (
 export function Spikes() {
   const view = useView<any>("spikes"), { device, values } = useMe();
   const [editing, setEditing] = useState(false);
+  const { load } = view;
+  useEffect(() => { const timer = setInterval(() => { if (!document.hidden) load(); }, 5_000); return () => clearInterval(timer); }, [load]);      // the connection comes and goes
   const change = async (key: string, value: unknown) => { if (await set(key, value)) await native.watch(); };
   const practise = async () => { if (await attempt(() => ask("practise"), "practice_set")) { await native.watch(); changed(); setTimeout(changed, 65_000); } };
   return (

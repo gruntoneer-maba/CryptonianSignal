@@ -114,6 +114,7 @@ class Watcher:
         elif self.last is None:
             self.unbroken = ts
         self.last = self.stats["last"] = ts
+        self.stats["lag"] = now - ts
         self.lags.append(now - ts)
 
     def price(self, coin: str, ts: float, price: float, volume: float) -> None:

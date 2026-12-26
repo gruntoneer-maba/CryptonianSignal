@@ -377,6 +377,17 @@ def test_the_screen_shows_how_well_it_works(world, filled):  # noqa: F811
     assert filled("spikes")["fast"]["share"] == pytest.approx(1 - 905 / 1500, abs=0.01)     # away since the last message
 
 
+def test_a_wrong_clock_on_the_phone_does_not_look_like_a_lost_connection(world, filled):  # noqa: F811
+    world.quietly(6)
+    message = world.message(100)
+    world.now += 500                                           # the owner's phone is minutes ahead of Coinbase
+    world.w.take(message)
+    world.w.save()
+    filled.clock = world.now + 10
+    s = filled("spikes")
+    assert s["now"] - s["fast"]["last"] == pytest.approx(10, abs=1) and s["fast"]["longest"] < 60
+
+
 def test_a_pause_is_not_a_gap(world):
     world.quietly(1)
     world.w.pause()
