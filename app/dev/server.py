@@ -18,15 +18,15 @@ from pathlib import Path
 APP = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(APP.parent))
 
-from cryptonian import app, phone  # noqa: E402
-from cryptonian.bars import HOUR  # noqa: E402
+from cryptonian import account, app, phone  # noqa: E402
+from cryptonian.bars import DAY, HOUR  # noqa: E402
 from cryptonian.desk import Desk  # noqa: E402
 from cryptonian.store import Store  # noqa: E402
 
 FOLDER = tempfile.TemporaryDirectory()
 RECORDING, DESK = (str(Path(FOLDER.name) / n) for n in ("market.sqlite", "signals.sqlite"))
 DEVICE = {"recording": True, "last": 0, "coins": 0, "days": 0, "stalled": False, "notifications": True, "background": True, "watchdog": "",
-          "mailTo": "", "mailKey": False, "version": "development", "build": 0, "language": "en"}
+          "mailTo": "", "mailKey": False, "coinbaseKey": False, "version": "development", "build": 0, "language": "en"}
 FILE = {}
 
 
@@ -94,6 +94,32 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def on_testMail(self, a):
         return {"code": "EMAIL_NO_CONNECTION"}
+
+    def on_connectAccount(self, a):
+        """No key is needed here. The account is the made-up one from the tests; "trade", "hidden" or "bad" shows what goes wrong."""
+        from tests.test_account import BTC, ETH, Bank, http
+        type(self).bank = bank = Bank()
+        now = int(time.time())
+        for days, product, side, size, price in ((9, BTC, "BUY", 1, 98.0), (8, BTC, "SELL", 1, 101.5), (5, ETH, "SELL", 2, 103.0), (4, ETH, "BUY", 2, 104.0), (1, BTC, "BUY", 1, 100.0)):
+            bank.trade(product, now - days * DAY, side, size, price)
+        bank.hold(BTC, "LONG", 1)
+        if "bad" in a["text"]:
+            return {"code": "KEY_NOT_FOUND"}
+        if "trade" in a["text"]:
+            return {"code": "KEY_CAN_TRADE"}
+        if "hidden" in a["text"]:
+            bank.fail = {"cfm/balance_summary": http(403), "cfm/positions": http(403)}
+            bank.proof_before = now - 80 * DAY
+        DEVICE["coinbaseKey"] = True
+        return self.on_refreshAccount(a)
+
+    def on_refreshAccount(self, a):
+        return {"code": account.update(Store(RECORDING), Desk(DESK), lambda path: "signed:" + path, int(time.time()), self.bank)}
+
+    def on_disconnectAccount(self, a):
+        DEVICE["coinbaseKey"] = False
+        account.disconnect(DESK)
+        return {}
 
     def on_saveRecording(self, a):
         return {"saved": True}

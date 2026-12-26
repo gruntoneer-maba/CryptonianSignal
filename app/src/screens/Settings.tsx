@@ -5,7 +5,7 @@ import { ask, EngineError, native } from "../engine";
 import { eur, moment, percent, times, typed } from "../format";
 import { code, problem, t, type Key } from "../i18n";
 import { useMe, type Values } from "../me";
-import { attempt, Button, changed, Choice, Confirm, Field, Notice, say, sayKey, Section, Sheet, Switch } from "../ui";
+import { attempt, Button, changed, Choice, Confirm, Field, go, Notice, say, sayKey, Section, Sheet, Switch } from "../ui";
 
 /** Saves one setting. A looser limit is kept waiting by the engine, and the reader is told until when. */
 export async function set(key: string, value: unknown): Promise<boolean> {
@@ -19,7 +19,7 @@ export async function set(key: string, value: unknown): Promise<boolean> {
 }
 
 export function Settings() {
-  return <><Recording /><Limits /><Coins /><Alerts /><Email /><Watchdog /><Look /><Backup /><Demo /><Check /><Delete /></>;
+  return <><Recording /><Limits /><Coins /><Alerts /><Coinbase /><Email /><Watchdog /><Look /><Backup /><Demo /><Check /><Delete /></>;
 }
 
 const Part = ({ title, text, children }: { title: Key; text?: Key; children: ComponentChildren }) => (
@@ -112,6 +112,11 @@ function Alerts() {
       <p class="quiet">{t("late_note")}</p>
     </Part>
   );
+}
+
+function Coinbase() {
+  const { device } = useMe();
+  return <Part title="account" text="s_account_link"><div class="buttons"><Button onClick={() => go("account")}>{t(device.coinbaseKey ? "account_open" : "account_connect")}</Button></div></Part>;
 }
 
 function Email() {
@@ -215,7 +220,7 @@ function Check() {
 function Delete() {
   const [asking, setAsking] = useState(false);
   const wipe = async () => {
-    await attempt(async () => { await ask("forget"); await native.setMail({ to: "", key: "" }); }, "deleted");
+    await attempt(async () => { await ask("forget"); await native.setMail({ to: "", key: "" }); await native.disconnectAccount(); }, "deleted");
     setAsking(false);
     changed();
   };

@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -177,6 +178,34 @@ def desk(query):
             db.close()
 
 
+def keyboard():
+    return "mInputShown=true" in shell("dumpsys input_method")
+
+
+def write(label, text):
+    """Type into the box under this label, then put the keyboard away."""
+    tap(label, scrolling=True)
+    time.sleep(1)
+    shell("input keycombination 113 29; input keyevent 67")      # select all, delete
+    for i in range(0, len(text), 60):
+        shell("input text '%s'" % text[i:i + 60].replace(" ", "%s"))
+    if keyboard():                                               # without a keyboard, "back" would leave the screen
+        shell("input keyevent BACK")
+        wait("the keyboard is gone", lambda: not keyboard())
+    time.sleep(1)                                                # the menu moves back to the bottom
+
+
+def kept():
+    """The names and values that the app stores for its background work."""
+    return shell("cat /data/data/%s/shared_prefs/settings.xml" % APP)
+
+
+def random_key():
+    """A key in the form that Coinbase gives. It belongs to nobody."""
+    made = subprocess.run(["openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout"], capture_output=True, check=True).stdout.decode()
+    return "organizations/%s/apiKeys/%s %s" % (uuid.uuid4(), uuid.uuid4(), made.strip().replace("\n", " "))
+
+
 def start():
     shell("am start -W -n %s/.MainActivity" % APP)
 
@@ -237,12 +266,30 @@ def run(old_apk, apk):
     tap("Settings")
     tap("Send a test notification", scrolling=True)
     wait("a test alert arrives", lambda: "Test alert" in shell("dumpsys notification --noredact"))
+    write("Your email address", "nobody@example.com")
+    write("API key, starts with re_", "re_smoketest")
+    tap("Save and send a test email", scrolling=True)
+    wait("the email key is saved and can be opened again", shows("A key is saved"))
+    assert "mail_key" in kept() and "re_smoketest" not in kept(), "the email key must be stored encrypted"
+    tap("Turn off email", scrolling=True)
+    wait("the email key is deleted", lambda: "mail_key" not in kept())
     tap("Run the check", scrolling=True)
     wait("the engine check finishes", shows("Identical: "), 240)
     found = fingerprint()
     assert any(found["fingerprint"][:16] in t for t in screen()), "the phone's fingerprint differs from this computer's"
     print("ok   the phone and this computer agree on %d signals and %d trades" % (found["signals"], found["trades"]))
     shot("05-check")
+
+    tap("More")
+    tap("Coinbase account")
+    write("Or paste the key name", "nonsense")
+    tap("Check and use this key", scrolling=True)
+    wait("nonsense is not a key", shows("no complete Coinbase key"))
+    write("Or paste the key name", random_key())
+    tap("Check and use this key", scrolling=True)
+    wait("the phone signs with a key, and Coinbase itself says that it doesn't know it", shows("Coinbase does not accept this key"))
+    shot("05-key-refused")
+    assert "coinbase_key" not in kept() and desk("SELECT count(*) FROM kv WHERE key='account'") == 0, "a refused key must not be kept"
     shell("input keyevent HOME")
 
     shell("dumpsys battery unplug")

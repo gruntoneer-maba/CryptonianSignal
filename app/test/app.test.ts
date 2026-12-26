@@ -50,6 +50,11 @@ describe("backup", () => {
 });
 
 describe("texts", () => {
+  it("name the code when Coinbase does not show something", () => {
+    expect(problem(new Error("ACCOUNT_NOT_SHOWN_403"))).toContain("403");
+    expect(problem(new Error("ACCOUNT_NOT_SHOWN_403"))).not.toBe(problem(new Error("ACCOUNT_NOT_SHOWN_404")));
+  });
+
   it("have the same placeholders in both languages, and are translated", () => {
     const names = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
     for (const k of Object.keys(en) as Key[]) {
@@ -68,6 +73,8 @@ describe("texts", () => {
     const has = (prefix: string, list: string[]) => list.forEach((c) => expect(prefix + c in en, prefix + c).toBe(true));
     has("block_", codes(python("risk.py"), /"([A-Z]+(?:_[A-Z]+)+)"/g).filter((c) => c !== "OK"));
     has("block_", codes(python("scene.py"), /= "([A-Z]+(?:_[A-Z]+)+)"/g).filter((c) => c !== "MADE_UP"));
+    const java = readFileSync(new URL("../../android/app/src/main/java/ie/cybercorvus/cryptoniansignal/CoinbaseKey.java", import.meta.url), "utf8");
+    has("err_", codes(python("account.py") + java, /"((?:KEY|ACCOUNT)_[A-Z_]+[A-Z])"/g).filter((c) => !c.startsWith("ACCOUNT_PLATFORM_")));
     has("flag_", codes(/FLAGS = \((.*)\)/.exec(python("desk.py"))![1]!, /"(\w+)"/g));
     has("status_", codes(python("app.py"), /"(WAITS_FOR_HISTORY|RESEARCH_ONLY|NOT_TESTED|PAUSED|PAPER)"/g));
     has("why_", codes(python("app.py"), /"(NO_STRATEGY_PASSED|NO_SETUP|ALL_BLOCKED)"/g));

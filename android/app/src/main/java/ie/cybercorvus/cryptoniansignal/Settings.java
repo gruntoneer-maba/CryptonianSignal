@@ -19,7 +19,7 @@ import javax.crypto.spec.GCMParameterSpec;
 
 /** What the background work needs to know. The rest of the settings live in signals.sqlite. */
 final class Settings {
-    private static final String VAULT = "AndroidKeyStore", ALIAS = "email", CIPHER = "AES/GCM/NoPadding";
+    private static final String VAULT = "AndroidKeyStore", ALIAS = "email" /* now for both keys; a new name would lose the saved one */, CIPHER = "AES/GCM/NoPadding";
 
     private Settings() {}
 
@@ -58,7 +58,35 @@ final class Settings {
 
     /** The email key, or nothing if there is none or the phone can no longer open it. */
     static String mailKey(Context c) {
-        String kept = prefs(c).getString("mail_key", "");
+        return opened(c, "mail_key");
+    }
+
+    /** A null key keeps the saved one. An empty key deletes it. */
+    static void setMail(Context c, String to, String key) throws GeneralSecurityException, java.io.IOException {
+        prefs(c).edit().putString("mail_to", to).apply();
+        if (key != null) {
+            keep(c, "mail_key", key);
+        }
+    }
+
+    /** The owner's view-only Coinbase key, or null. */
+    static CoinbaseKey coinbaseKey(Context c) {
+        String text = opened(c, "coinbase_key");
+        try {
+            return text.isEmpty() ? null : CoinbaseKey.read(text);
+        } catch (CoinbaseKey.Unusable e) {
+            return null;
+        }
+    }
+
+    /** An empty key deletes it. */
+    static void setCoinbaseKey(Context c, String text) throws GeneralSecurityException, java.io.IOException {
+        keep(c, "coinbase_key", text);
+    }
+
+    // Keys are stored encrypted, with a key that Android itself keeps and never shows to the app. -------------
+    private static String opened(Context c, String name) {
+        String kept = prefs(c).getString(name, "");
         if (kept.isEmpty()) {
             return "";
         }
@@ -68,25 +96,22 @@ final class Settings {
             cipher.init(Cipher.DECRYPT_MODE, secret(), new GCMParameterSpec(128, b, 0, 12));
             return new String(cipher.doFinal(b, 12, b.length - 12), StandardCharsets.UTF_8);
         } catch (GeneralSecurityException | java.io.IOException | IllegalArgumentException e) {
-            Log.w("Settings", "the email key can't be opened", e);
+            Log.w("Settings", name + " can't be opened", e);
             return "";
         }
     }
 
-    /** A null key keeps the saved one. An empty key deletes it. */
-    static void setMail(Context c, String to, String key) throws GeneralSecurityException, java.io.IOException {
-        SharedPreferences.Editor e = prefs(c).edit().putString("mail_to", to);
-        if (key != null && key.isEmpty()) {
-            e.remove("mail_key");
-        } else if (key != null) {
-            Cipher cipher = Cipher.getInstance(CIPHER);
-            cipher.init(Cipher.ENCRYPT_MODE, secret());
-            byte[] iv = cipher.getIV(), body = cipher.doFinal(key.getBytes(StandardCharsets.UTF_8));
-            byte[] all = Arrays.copyOf(iv, iv.length + body.length);
-            System.arraycopy(body, 0, all, iv.length, body.length);
-            e.putString("mail_key", Base64.encodeToString(all, Base64.NO_WRAP));
+    private static void keep(Context c, String name, String text) throws GeneralSecurityException, java.io.IOException {
+        if (text.isEmpty()) {
+            prefs(c).edit().remove(name).apply();
+            return;
         }
-        e.apply();
+        Cipher cipher = Cipher.getInstance(CIPHER);
+        cipher.init(Cipher.ENCRYPT_MODE, secret());
+        byte[] iv = cipher.getIV(), body = cipher.doFinal(text.getBytes(StandardCharsets.UTF_8));
+        byte[] all = Arrays.copyOf(iv, iv.length + body.length);
+        System.arraycopy(body, 0, all, iv.length, body.length);
+        prefs(c).edit().putString(name, Base64.encodeToString(all, Base64.NO_WRAP)).apply();
     }
 
     private static synchronized SecretKey secret() throws GeneralSecurityException, java.io.IOException {

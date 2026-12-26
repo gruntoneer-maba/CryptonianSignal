@@ -13,11 +13,11 @@ export function Journal() {
   const view = useView<any>("journal");
   return (
     <Loaded of={view}>{(d) => <>
-      {d.read_only ? <p class="quiet">{t("made_up_journal")}</p> : <div class="buttons"><Button kind="main" onClick={() => go("trade")}>{t("add_trade")}</Button></div>}
+      {d.read_only ? <p class="quiet">{t("made_up_journal")}</p> : <div class="buttons"><Button kind="main" onClick={() => go("trade")}>{t("add_trade")}</Button><Button onClick={() => go("account")}>{t("account")}</Button></div>}
       {!d.rows.length ? <Notice title={t("journal_empty")} text={t("journal_empty_text")} /> : (
         <ul class="rows">{d.rows.map((e: any, i: number) => (
           <li key={e.id ?? i}><a class="row" href={"#/entry/" + (e.id ?? i)}>
-            <span><b>{e.coin}</b> <Side d={e.direction} /><small>{t(e.kind === "skipped" ? "skipped" : e.money)}, {moment(e.created ?? e.opened)}{e.flags?.length ? ", " + e.flags.map((f: string) => code("flag_", f)).join(", ") : ""}</small></span>
+            <span><b>{e.coin}</b> <Side d={e.direction} /><small>{t(e.kind === "skipped" ? "skipped" : e.money)}, {moment(e.created ?? e.opened)}{e.coinbase ? ", " + t("from_coinbase") : ""}{e.flags?.length ? ", " + e.flags.map((f: string) => code("flag_", f)).join(", ") : ""}</small></span>
             <span>{e.kind === "skipped" ? "" : e.closed ? eur(e.result_eur, true) : t("risk_open_one")}</span>
           </a></li>
         ))}</ul>
@@ -29,7 +29,7 @@ export function Journal() {
 /** One journal entry, with what can still be done to it. */
 export function Entry({ id }: { id: string }) {
   const view = useView<any>("journal");
-  const [open, setOpen] = useState<"" | "close" | "stop" | "delete">("");
+  const [open, setOpen] = useState<"" | "close" | "stop" | "note" | "delete">("");
   const done = () => { setOpen(""); changed(); };
   return (
     <Loaded of={view}>{(d) => {
@@ -37,7 +37,7 @@ export function Entry({ id }: { id: string }) {
       if (!e) return <p>{t("journal_empty")}</p>;
       const taken = e.kind === "taken", running = taken && !e.closed;
       return <>
-        <div class="chips"><Side d={e.direction} /><Chip>{t(taken ? e.money : "skipped")}</Chip>{(e.flags ?? []).map((f: string) => <Chip key={f} kind="warn">{code("flag_", f)}</Chip>)}</div>
+        <div class="chips"><Side d={e.direction} /><Chip>{t(taken ? e.money : "skipped")}</Chip>{e.coinbase && <Chip>{t("from_coinbase")}</Chip>}{(e.flags ?? []).map((f: string) => <Chip key={f} kind="warn">{code("flag_", f)}</Chip>)}</div>
         <Facts>
           <Fact name={t("coin")}>{e.coin}</Fact>
           {e.signal && <Fact name={t("signal")}>{code("name_", String(e.signal).split(":")[0]!)}</Fact>}
@@ -45,8 +45,8 @@ export function Entry({ id }: { id: string }) {
             {e.closed && <Fact name={t("result")} strong>{eur(e.result_eur, true)}</Fact>}
             <Fact name={t("contracts")}>{plain(e.contracts, 0)}</Fact>
             <Fact name={t("entry")}>{price(e.entry)}</Fact>
-            <Fact name={t("stop")}>{price(e.stop)}</Fact>
-            {e.closed && <><Fact name={t("exit")}>{price(e.exit)}</Fact><Fact name={t("fees_usd")}>{plain(e.fees)}</Fact><Fact name={t("funding_usd")}>{plain(e.funding)}</Fact></>}
+            <Fact name={t("stop")} note={running && e.stop === null ? t("stop_missing") : undefined}>{e.stop === null ? t("not_set") : price(e.stop)}</Fact>
+            {e.closed && <><Fact name={t("exit")}>{price(e.exit)}</Fact><Fact name={t("fees_usd")}>{plain(e.fees)}</Fact><Fact name={t("funding_usd")} note={e.funding_source ? t(e.funding_source === "recorded" ? "funding_estimated" : "funding_unknown") : undefined}>{plain(e.funding)}</Fact></>}
             <Fact name={t("opened_at", { time: "" }).trim()}>{moment(e.opened)}</Fact>
             {e.closed && <Fact name={t("closed_at", { time: "" }).trim()}>{moment(e.closed)}</Fact>}
           </>}
@@ -55,11 +55,14 @@ export function Entry({ id }: { id: string }) {
           {e.note && <Fact name={t("note")}>{e.note}</Fact>}
         </Facts>
         {!d.read_only && <div class="buttons">
-          {running && <><Button kind="main" onClick={() => setOpen("close")}>{t("close_trade")}</Button><Button onClick={() => setOpen("stop")}>{t("move_stop")}</Button></>}
+          {running && !e.coinbase && <Button kind="main" onClick={() => setOpen("close")}>{t("close_trade")}</Button>}
+          {running && <Button kind={e.stop === null ? "main" : "second"} onClick={() => setOpen("stop")}>{t(e.stop === null ? "set_stop" : "move_stop")}</Button>}
+          <Button onClick={() => setOpen("note")}>{t("add_note")}</Button>
           <Button kind="danger" onClick={() => setOpen("delete")}>{t("delete")}</Button>
         </div>}
         {open === "close" && <CloseTrade e={e} onDone={done} onCancel={() => setOpen("")} />}
         {open === "stop" && <MoveStop e={e} onDone={done} onCancel={() => setOpen("")} />}
+        {open === "note" && <Remember e={e} onDone={done} onCancel={() => setOpen("")} />}
         {open === "delete" && <Confirm danger text={t("delete_question")} yes={t("delete")} onNo={() => setOpen("")}
           onYes={async () => { if (await attempt(() => ask("journal_delete", { id: e.id }))) { back(); changed(); } }} />}
       </>;
@@ -88,14 +91,30 @@ function CloseTrade({ e, onDone, onCancel }: Done) {
 }
 
 function MoveStop({ e, onDone, onCancel }: Done) {
-  const [stop, setStop] = useState(""), value = typed(stop), wider = value !== null && (value - e.stop) * e.direction < 0;
+  const [stop, setStop] = useState(""), value = typed(stop), wider = value !== null && e.stop !== null && (value - e.stop) * e.direction < 0;
   const save = async () => { if (await attempt(() => ask("journal_stop", { id: e.id, stop: value }), "saved")) onDone(); };
   return (
-    <Sheet title={t("move_stop")} onClose={onCancel}>
+    <Sheet title={t(e.stop === null ? "set_stop" : "move_stop")} onClose={onCancel}>
       <div class="form">
-        <Field label={t("stop_price")} inputMode="decimal" value={stop} onInput={setStop} note={`${t("stop")}: ${price(e.stop)}`} />
+        <Field label={t("stop_price")} inputMode="decimal" value={stop} onInput={setStop} note={e.stop === null ? t("set_stop_note") : `${t("stop")}: ${price(e.stop)}`} />
         {wider && <Notice kind="bad" title={t("widen_warning")} />}
         <div class="buttons"><Button kind={wider ? "danger" : "main"} disabled={value === null} onClick={save}>{t(wider ? "widen_anyway" : "save")}</Button><Button onClick={onCancel}>{t("cancel")}</Button></div>
+      </div>
+    </Sheet>
+  );
+}
+
+/** What only the owner knows. It can be added at any time, also to a trade that Coinbase reported. */
+function Remember({ e, onDone, onCancel }: Done) {
+  const [feel, setFeel] = useState(e.emotion ?? "none"), [note, setNote] = useState(e.note ?? ""), [broke, setBroke] = useState(e.broke ?? "");
+  const save = async () => { if (await attempt(() => ask("journal_note", { id: e.id, emotion: mood(feel), note: note.trim() || null, broke: broke.trim() || null }), "saved")) onDone(); };
+  return (
+    <Sheet title={t("add_note")} onClose={onCancel}>
+      <div class="form">
+        <Select label={t("emotion")} value={feel} onChange={setFeel} options={moods()} />
+        <Field label={t("note")} value={note} onInput={setNote} maxLength={500} />
+        {e.kind === "taken" && <Field label={t("broke")} value={broke} onInput={setBroke} maxLength={200} />}
+        <div class="buttons"><Button kind="main" onClick={save}>{t("save")}</Button><Button onClick={onCancel}>{t("cancel")}</Button></div>
       </div>
     </Sheet>
   );

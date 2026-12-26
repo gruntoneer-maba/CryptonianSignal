@@ -42,6 +42,7 @@ dependencies {
     implementation "androidx.activity:activity:1.13.0"
     implementation "androidx.appcompat:appcompat:1.8.0"
     implementation project(":capacitor-android")
+    testImplementation "junit:junit:4.13.2"
 }
 apply from: "capacitor.build.gradle"  // written by "npm run sync" in app/, like everything else that git ignores here
 

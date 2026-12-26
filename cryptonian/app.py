@@ -9,6 +9,7 @@ import math
 import time
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+from . import account as own
 from . import desk as d
 from .backtest import Signal
 from .bars import DAY, HOUR, Bar, resample
@@ -31,7 +32,7 @@ PAPER_NEEDS = {"days": 56, "signals": 30}
 IDEAS = ("A-trend", "B-breakout", "C-pullback", "D-crowded", "E-basis", "F-squeeze")
 
 
-NO_MARKET = ("settings", "change", "backup", "restore", "forget")  # these must answer at once
+NO_MARKET = ("settings", "change", "backup", "restore", "forget", "own_account", "journal_note")  # these must answer at once
 
 
 def get_scene(recording: Store, desk: Desk, clock: Optional[float] = None, view: str = "") -> Scene:
@@ -69,7 +70,7 @@ def guard(s: Scene, desk: Desk, money: str) -> Tuple[Optional[str], int]:
     mine, now = entries(s, desk), account(s, desk, money)
     if now is None or not s.eurusd:
         return None, 0
-    done = sum(d.result_eur(e) for e in mine if e.get("closed") and e["money"] == money)
+    done = sum(d.result_eur(e) for e in mine if e.get("closed") and e["money"] == money and not e.get("before"))
     start = now / s.eurusd - (done if money == "real" else 0.0)
     return d.loss_guard(mine, start, desk.limits(s.clock), s.clock, money, desk.get("reviewed." + money) if s.journal is None else None)
 
@@ -382,6 +383,7 @@ def performance(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Di
         done = [e for e in mine if e.get("closed") and e["money"] == money]
         results = [d.result_eur(e) for e in done]
         bad = [r for r, e in zip(results, done) if e["flags"] or e.get("broke")]
+        unchecked = [r for r, e in zip(results, done) if e.get("before") and not e["flags"] and not e.get("broke")]     # older than the connection to Coinbase
         by_flag: Dict[str, List[float]] = {}
         for r, e in zip(results, done):
             for f in e["flags"] + (["ADMITTED"] if e.get("broke") else []):
@@ -390,7 +392,7 @@ def performance(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Di
         for r, e in zip(results, done):
             by_mood.setdefault(e.get("emotion") or "none", []).append(r)
         out["mine"][money] = {"trades": len(done), "result_eur": sum(results), "wins": sum(r > 0 for r in results),
-                              "followed_eur": sum(results) - sum(bad), "mistakes": len(bad), "mistakes_eur": sum(bad),
+                              "followed_eur": sum(results) - sum(bad) - sum(unchecked), "unchecked": len(unchecked), "unchecked_eur": sum(unchecked), "mistakes": len(bad), "mistakes_eur": sum(bad),
                               "funding_eur": sum(e["funding"] / e["eurusd"] for e in done), "fees_eur": sum(e["fees"] / e["eurusd"] for e in done),
                               "by_flag": {k: [len(v), sum(v)] for k, v in sorted(by_flag.items())},
                               "by_mood": {k: [len(v), sum(v)] for k, v in sorted(by_mood.items())}}
@@ -404,7 +406,10 @@ def _eur(x: float, s: Scene) -> Optional[float]:
 
 # Journal ------------------------------------------------------------------------------------------
 def journal(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
-    rows = [dict(e, result_eur=d.result_eur(e)) for e in entries(s, desk)][::-1]
+    mine = entries(s, desk)
+    if s.journal is None:                    # trades read from Coinbase are older than the moment they were added
+        mine = sorted(mine, key=lambda e: (e["created"], e["id"]))
+    rows = [dict(e, result_eur=d.result_eur(e)) for e in mine][::-1]
     return {"label": s.label, "rows": rows, "read_only": s.journal is not None}
 
 
@@ -421,7 +426,14 @@ def journal_add(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Di
 
 def journal_stop(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
     _own(s)
-    d.move_stop(desk, a["id"], a.get("stop"))
+    d.move_stop(desk, a["id"], a.get("stop"), account(s, desk, "real"))
+    return {}
+
+
+def journal_note(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    if desk.get("set.demo", False):
+        raise Refused("MADE_UP_IS_READ_ONLY")
+    d.note_entry(desk, a["id"], a.get("emotion"), a.get("note"), a.get("broke"))
     return {}
 
 
@@ -433,6 +445,9 @@ def journal_close(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> 
 
 def journal_delete(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
     _own(s)
+    key = next((e.get("coinbase") for e in desk.entries() if e["id"] == a["id"]), None)
+    if key:                                  # or the next look at the account would bring it back
+        desk.put("account.hidden", desk.get("account.hidden", []) + [key])
     desk.remove(a["id"])
     return {}
 
@@ -444,6 +459,17 @@ def reviewed(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[
         raise Refused("NOTHING_TO_REVIEW")
     desk.put("reviewed." + a["money"], s.clock)
     return {}
+
+
+# The owner's Coinbase account, as a view-only key shows it ----------------------------------------
+def own_account(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    known, fx = desk.get("account"), desk.get("eurusd")
+    if not known:
+        return {"known": None}
+    rate = fx["rate"] if fx else None
+    whole = known.get("ts") and "futures" not in known["missing"]      # without the futures account the total would be too low
+    return {"known": known, "eurusd": rate, "equity_eur": own.equity_eur(known.get("cash"), known.get("futures"), rate) if whole else None,
+            "setting_eur": desk.settings(s.clock)["equity_eur"], "from_coinbase": sum(1 for e in desk.entries() if e.get("coinbase"))}
 
 
 # Settings -----------------------------------------------------------------------------------------
@@ -476,7 +502,8 @@ def forget(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[st
 
 
 VIEWS: Dict[str, Callable[[Scene, Desk, Store, Dict[str, Any]], Dict[str, Any]]] = {f.__name__: f for f in (
-    today, board, signal, market, coin, calculate, strategies, performance, journal, journal_add, journal_stop, journal_close, journal_delete,
+    today, board, signal, market, coin, calculate, strategies, performance, journal, journal_add, journal_stop, journal_note, journal_close,
+    journal_delete, own_account,
     reviewed, settings, change, backup, restore, forget)}
 
 

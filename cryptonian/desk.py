@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS journal(id INTEGER PRIMARY KEY, entry TEXT);
 CREATE TABLE IF NOT EXISTS signals(key TEXT PRIMARY KEY, ts INTEGER, signal TEXT) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS alerts(key TEXT PRIMARY KEY, ts INTEGER, title TEXT, body TEXT, mailed INTEGER) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS fills(id TEXT PRIMARY KEY, ts INTEGER, fill TEXT) WITHOUT ROWID;
 """
 
 LOOSEN_DELAY = DAY
@@ -158,7 +159,7 @@ class Desk(Store):
 
     # backup ---------------------------------------------------------------------------------------
     def dump(self) -> Dict[str, Any]:
-        """Settings and journal. Market data and the email key stay out."""
+        """Settings and journal. Market data, the keys and what Coinbase says about the account stay out."""
         kv = {r["key"]: json.loads(r["value"]) for r in self.db.execute("SELECT * FROM kv WHERE key LIKE 'set.%' OR key LIKE 'wait.%'")}
         return {"schema": 1, "kv": kv, "journal": self.entries()}
 
@@ -180,8 +181,18 @@ class Desk(Store):
 
     def forget_everything(self) -> None:
         with self.db:
-            for t in ("kv", "journal", "signals", "alerts"):
+            for t in ("kv", "journal", "signals", "alerts", "fills"):
                 self.db.execute("DELETE FROM " + t)
+
+
+def note_entry(desk: Desk, id: int, emotion: Optional[str], note: Optional[str], broke: Optional[str]) -> None:
+    """What only the owner knows about a trade. It can be added later, for example to a trade read from Coinbase."""
+    e = desk.entry(id)
+    for k, v in (("emotion", emotion), ("note", note), ("broke", broke)):
+        if v is not None and (not isinstance(v, str) or len(v) > 500):
+            raise Refused("BAD_NOTE")
+        e[k] = v or None
+    desk.write(e)
 
 
 # Trades the owner writes down -----------------------------------------------------------------------
@@ -201,8 +212,11 @@ def _check_entry(e: Dict[str, Any]) -> None:
         contracts = _number(e, "contracts")
         if contracts != int(contracts):
             raise Refused("BAD_CONTRACTS")
-        entry, stop = _number(e, "entry"), _number(e, "stop")
-        if e.get("closed") is None and (entry - e.get("first_stop", stop)) * e["direction"] <= 0:
+        entry = _number(e, "entry")
+        if e.get("coinbase") and e.get("stop") is None:
+            return                           # Coinbase's list of trades holds no stop
+        stop = _number(e, "stop")
+        if e.get("closed") is None and (entry - (e.get("first_stop") or stop)) * e["direction"] <= 0:
             raise Refused("BAD_STOP")
 
 
@@ -235,11 +249,18 @@ def add_entry(desk: Desk, e: Dict[str, Any], now: int, eurusd: Optional[float], 
     return desk.write(e)
 
 
-def move_stop(desk: Desk, id: int, stop: float) -> None:
+def move_stop(desk: Desk, id: int, stop: float, equity: Optional[float] = None) -> None:
+    """The first stop of a trade that came from Coinbase is judged like the stop of any new trade. `equity` is in dollars."""
     e = desk.entry(id)
     if e["kind"] != "taken" or e["closed"]:
         raise Refused("ALREADY_CLOSED")
     _number({"stop": stop}, "stop")
+    if e["stop"] is None:
+        if (e["entry"] - stop) * e["direction"] <= 0:
+            raise Refused("BAD_STOP")
+        e["first_stop"] = e["stop"] = stop
+        if equity and risk_of(e, CONTRACTS[e["coin"]]) > desk.get("set.risk_per_trade", RISK_DEFAULTS["risk_per_trade"]) * equity * 1.05:
+            e["flags"].append("OVER_RISK")
     if (stop - e["stop"]) * e["direction"] < 0 and "WIDENED_STOP" not in e["flags"]:
         e["flags"].append("WIDENED_STOP")
     e["stop"] = stop
@@ -269,7 +290,9 @@ def _notional(e: Dict[str, Any]) -> float:
 
 
 def risk_of(e: Dict[str, Any], spec: ContractSpec) -> float:
-    """Dollars lost if the stop is hit, before fees."""
+    """Dollars lost if the stop is hit, before fees. Without a stop, everything the position is worth is at risk."""
+    if e["stop"] is None:
+        return spec.notional(e["entry"], int(e["contracts"]))
     return max(0.0, -spec.pnl(e["direction"], int(e["contracts"]), e["entry"], e["stop"]))
 
 
@@ -300,9 +323,9 @@ def loss_guard(entries: Sequence[Dict[str, Any]], start_eur: float, limits: Risk
     """The loss limit in force on the owner's own trades, and when it ends (0 if it needs a review).
 
     `start_eur` is the account before the first of these trades. After a review, at `reviewed`, earlier
-    trades stop counting a day later.
+    trades stop counting a day later. Trades from before the account was connected never count: money may have come and gone since.
     """
-    done = sorted((e for e in entries if e.get("closed") and e["money"] == money), key=lambda e: e["closed"])
+    done = sorted((e for e in entries if e.get("closed") and e["money"] == money and not e.get("before")), key=lambda e: e["closed"])
     if reviewed is not None and now < reviewed + LOOSEN_DELAY:
         return "REVIEWED", reviewed + LOOSEN_DELAY
     equity, guard = start_eur, None
