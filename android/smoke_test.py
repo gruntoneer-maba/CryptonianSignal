@@ -61,7 +61,9 @@ def root():
 
 def nodes():
     """Every visible text with its box."""
-    shell("uiautomator dump /sdcard/ui.xml", check=False)
+    said = shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml 2>&1", check=False)      # never read an older screen
+    if "dumped to" not in said:
+        print("     no reading of the screen: " + said.strip()[:120], flush=True)
     try:
         found = ET.fromstring(shell("cat /sdcard/ui.xml", check=False)).iter("node")
     except ET.ParseError:
@@ -209,6 +211,8 @@ def run(old_apk, apk):
     tap("Allow")
     wait("battery saving no longer applies", lambda: APP in shell("dumpsys deviceidle whitelist"))
     tap("Start")
+    wait("the introduction ends where it was opened", shows("Search the manual"))
+    tap("Today")
     wait("the Today screen stands aside", shows("No strategy has passed its test yet"))
     time.sleep(3)
     shot("02-today")
