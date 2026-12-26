@@ -69,7 +69,6 @@ function useMeFromPhone() {
   useEffect(load, [load]);
   useChanged(load);
   useTheme(me?.values.theme ?? "dark");
-  useEffect(() => { document.documentElement.dataset.motion = me?.values.motion === false ? "off" : "on"; }, [me?.values.motion]);
   return { me, error, load };
 }
 

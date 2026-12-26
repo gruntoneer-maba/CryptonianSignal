@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { BackupError, fromBase64, seal, toBase64, unseal } from "../src/backup";
+import { struggling } from "../src/board/pace";
 import { lean, place } from "../src/board/core";
 import { averages, spread, ticks } from "../src/charts";
 import { eur, percent, plain, price, typed } from "../src/format";
@@ -128,6 +129,13 @@ describe("charts", () => {
       expect(p.orbit[1] + p.orbit[2] + badge, "bottom " + w).toBeLessThanOrEqual(p.h);
       expect(p.wave[0] - p.wave[2] * 1.49, "left " + w).toBeGreaterThanOrEqual(0);
     }
+  });
+
+  it("stop moving on a phone that can't keep up, and only there", () => {
+    expect(struggling(Array(180).fill(16.7))).toBe(false);
+    expect(struggling([...Array(80).fill(33), 400, 500])).toBe(false);          // a hiccup is not a slow phone
+    expect(struggling(Array(20).fill(150))).toBe(true);
+    expect(struggling([900, 900])).toBe(false);                                 // too little to judge
   });
 
   it("keep labels apart, in order and inside the picture", () => {

@@ -33,7 +33,7 @@ export const en = {
   gate_written: "Written", gate_recorded: "Data", gate_tested: "Test", gate_paper: "Paper", step_done: "done", step_now: "in progress", step_later: "not started",
   funding_title: "Funding", funding_bars: "Longs pay in {longs} coins, shorts pay in {shorts}", fills_title: "Paper trades", fills_none: "None yet. They start when a strategy passes its test.", fill_gain: "Won", fill_loss: "Lost",
   log_title: "Log", log_alert: "Alert", log_recorder: "Recorder", log_engine: "Engine", log_next: "Next", log_saved: "{n} coins saved", log_looked: "{strategies} strategies running, {signals} open signals", log_candle: "A 4-hour candle closes", log_closure: "Closes for an hour",
-  rec_on: "Rec", rec_off: "Off", motion: "Moving graphics", motion_text: "The ticker and the ring on the first screen. Off saves battery.",
+  rec_on: "Rec", rec_off: "Off", motion: "Moving graphics", motion_text: "The ticker and the ring on the first screen. Off saves battery. On a slow phone they stop by themselves.",
   // signal
   action_LONG: "Long {coin}", action_SHORT: "Short {coin}", action_EXIT: "Exit {coin}", expired: "This signal has expired. Do not chase it.",
   withdrawn: "Coinbase corrected its prices after this signal, and it no longer appears. It is shown as it was sent.",

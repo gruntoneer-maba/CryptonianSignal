@@ -5,6 +5,7 @@ import { useMe } from "../me";
 import { attempt, Button, changed, Chip, Confirm, Fact, Facts, go, Loaded, Notice, Side, useView } from "../ui";
 import { Lines } from "../charts";
 import { Core } from "../board/core";
+import { usePace } from "../board/pace";
 import { Circuit, Funding, Meter, Mini, Panel, States, Ticker } from "../board/parts";
 import { useState } from "preact/hooks";
 
@@ -12,7 +13,7 @@ const ORBIT = 12;
 
 export function Today() {
   const view = useView<any>("board"), { device, values } = useMe();
-  const [review, setReview] = useState<string | null>(null);
+  const [review, setReview] = useState<string | null>(null), moves = usePace(values.motion);
   return (
     <Loaded of={view}>{(d) => {
       const real = d.label !== "MADE_UP", signals = d.signals as any[], rows = d.market as any[];
@@ -59,7 +60,7 @@ export function Today() {
         <section class="panel wide core-panel">
           <header><h2>{t("wave_title", { coin: d.wave.coin })}</h2><h2 class="end">{t("orbit_title")}</h2></header>
           <Core wave={d.wave} coins={orbit} directions={calls.map((s) => s.direction)} days={real ? [Math.min(d.days, d.days_needed), d.days_needed] : null}
-            regimes={d.regimes} signals={Object.fromEntries(calls.map((s) => [s.coin, s.direction]))} motion={values.motion} />
+            regimes={d.regimes} signals={Object.fromEntries(calls.map((s) => [s.coin, s.direction]))} motion={moves} />
           <dl class="readings">
             <div><dt>{t("r_recorder")}</dt><dd>{real && d.feed.last ? clock(d.feed.last) : "–"}</dd></div>
             <div class={"state " + (usable.length ? "live" : "")}><dt>{t("r_state")}</dt><dd>{usable.length ? t("r_signals", { n: usable.length }) : t("stand_aside")}</dd></div>

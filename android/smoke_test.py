@@ -80,6 +80,10 @@ def screen():
     found = {}
     for t, (a, b, c, d) in nodes():
         found.setdefault(t, ((a + c) // 2, (b + d) // 2))
+    if "System UI isn't responding" in found and "Wait" in found:       # the emulator's own bar at the top, not the app
+        print("     the phone's System UI was busy, waiting for it", flush=True)
+        shell("input tap %d %d" % found["Wait"])
+        return {}
     return found
 
 
@@ -215,6 +219,8 @@ def run(old_apk, apk):
     tap("Today")
     wait("the Today screen stands aside", shows("No strategy has passed its test yet"))
     time.sleep(3)
+    pace = re.findall(r"pace: [^\"]*pictures[^\"]*?(?:fine|moves)", adb("logcat", "-d"))
+    print("     moving graphics, " + (pace[-1] if pace else "no pace measured"), flush=True)
     shot("02-today")
     assert desk("SELECT count(*) FROM signals") == 0, "there must be no signal before a strategy has passed"
     tap("Market")
@@ -272,6 +278,7 @@ def run(old_apk, apk):
     shell("cmd statusbar collapse")
 
     shell("cmd uimode night yes")
+    shell("settings put global animator_duration_scale 0")      # "Remove animations" in the phone's settings: the first screen must stand still
     start()
     wait("the dark screen", shows("Stand aside"))
     shot("07-dark")

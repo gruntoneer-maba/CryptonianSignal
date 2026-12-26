@@ -31,7 +31,7 @@ export const ro: Record<Key, string> = {
   gate_written: "Scrisă", gate_recorded: "Date", gate_tested: "Test", gate_paper: "Hârtie", step_done: "gata", step_now: "în curs", step_later: "neînceput",
   funding_title: "Finanțare", funding_bars: "Plătesc long la {longs} monede, plătesc short la {shorts}", fills_title: "Tranzacții pe hârtie", fills_none: "Încă niciuna. Încep când o strategie își trece testul.", fill_gain: "Câștig", fill_loss: "Pierdere",
   log_title: "Jurnal tehnic", log_alert: "Alertă", log_recorder: "Recorder", log_engine: "Motor", log_next: "Urmează", log_saved: "{n} monede salvate", log_looked: "{strategies} strategii active, {signals} semnale deschise", log_candle: "Se închide o lumânare de 4 ore", log_closure: "Se închide pentru o oră",
-  rec_on: "Rec", rec_off: "Oprit", motion: "Grafică în mișcare", motion_text: "Banda cu prețuri și inelul de pe primul ecran. Oprită, economisește bateria.",
+  rec_on: "Rec", rec_off: "Oprit", motion: "Grafică în mișcare", motion_text: "Banda cu prețuri și inelul de pe primul ecran. Oprită, economisește bateria. Pe un telefon lent se oprește singură.",
   action_LONG: "Long {coin}", action_SHORT: "Short {coin}", action_EXIT: "Ieșire {coin}", expired: "Acest semnal a expirat. Nu alerga după el.",
   withdrawn: "Coinbase și-a corectat prețurile după acest semnal, iar el nu mai apare. Este afișat așa cum a fost trimis.",
   strategy_paused: "Această strategie este suspendată, pentru că rezultatele recente sunt mai slabe decât ar fi probabil după istoricul ei.", zone: "Zona de intrare", contract: "Contract", exit_plan: "Planul de ieșire",

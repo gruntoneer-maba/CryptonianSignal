@@ -32,7 +32,8 @@ It looks like a trading desk: dark panels, a price ticker, candles, a ring and a
 the engine. The 48 spokes of the ring are BTC's last 48 hourly moves, the coins show their last 24 hours, and the needle
 moves only when there is a signal you may follow. The threads between them are decoration. Nothing on it is a forecast
 or a probability. A stamp at the top says "Paper only", or "Simulation" when the prices are made up. Movement stops
-off screen, when the phone asks for less motion, or with the switch in Settings.
+off screen, when the phone asks for less motion, with the switch in Settings, or by itself on a phone that draws fewer
+than 25 pictures a second.
 
 ## Alerts
 
