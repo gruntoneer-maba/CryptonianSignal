@@ -1,9 +1,9 @@
-"""Drives the debug app on an emulator: python android/smoke_test.py RECORDER_APK APP_APK SCREENSHOT_FOLDER
+"""Drives the debug app on an emulator: python android/smoke_test.py OLD_APK APP_APK SCREENSHOT_FOLDER
 
-RECORDER_APK is the first recorder, version 0.1.31. The app is installed over it, as on the owner's phone.
+OLD_APK is the version on the owner's phone. The new one is installed over it, and must keep the recording and the settings.
 
 It uses the real Coinbase API. This repository is public and Coinbase's data is not ours to publish, so it prints counts
-only, and paints over every figure and chart in its screenshots. It needs Pillow for that. The emulator needs root (no Play Store image).
+only, and its screenshots show only plain words: everything else is painted over, unless the prices are made up. It needs Pillow for that. The emulator needs root (no Play Store image).
 """
 import io
 import re
@@ -24,7 +24,7 @@ from cryptonian.selfcheck import fingerprint  # noqa: E402
 
 APP = "ie.cybercorvus.cryptoniansignal"
 SLOT = 600
-DATA = re.compile(r"\d|candles|lumânări|Trending|Ranging|Stressed|În trend|Laterală|Tensionată")  # texts and charts made of market data
+DATA = re.compile(r"\d|%|,.*:|candles|lumânări|chart|Grafic|Trending|Ranging|Stressed|În trend|Laterală|Tensionată|green|red|verde|roșu")  # may hold market data
 
 
 def adb(*args, check=True, binary=False):
@@ -109,12 +109,15 @@ def shot(name):
     boxes = nodes()
     image = Image.open(io.BytesIO(raw)).convert("RGB")
     if not any(mark in t for t, _ in boxes for mark in ("Random numbers", "Numere aleatorii")):
-        draw = ImageDraw.Draw(image)
-        for t, box in boxes:
-            if DATA.search(t):
-                draw.rectangle(box, fill="#8899aa")
-        if not boxes:  # nothing is known about what it shows
-            draw.rectangle((0, 0, *image.size), fill="#8899aa")
+        hidden = Image.new("RGB", image.size, "#8899aa")
+        words = [box for t, box in boxes if not DATA.search(t)]
+        data = [box for t, box in boxes if DATA.search(t)]
+        for box in sorted(words, key=lambda b: (b[2] - b[0]) * (b[3] - b[1]), reverse=True):
+            if (box[2] - box[0]) * (box[3] - box[1]) < 200_000:     # a larger box is a whole panel, not a word
+                hidden.paste(image.crop(box), box[:2])
+        for box in data:
+            hidden.paste("#8899aa", box)
+        image = hidden
     image.save(SHOTS / (name + ".png"))
 
 
@@ -172,16 +175,19 @@ def start():
     shell("am start -W -n %s/.MainActivity" % APP)
 
 
-def run(recorder, apk):
+def run(old_apk, apk):
     root()
     adb("uninstall", APP, check=False)
-    adb("install", recorder)
+    adb("install", old_apk)
     shell("settings put global auto_time 0")
     start()
-    wait("the first recorder starts", shows("Not recording"))
+    wait("the old version starts", shows("It mostly says stand aside"))
     shell("pm grant %s android.permission.POST_NOTIFICATIONS" % APP)
+    tap("Skip")
+    tap("More")
+    tap("Settings")
     tap("Start recording")
-    wait("the first recorder saves all 24 contracts", lambda: passes()[1] == 24)
+    wait("the old version saves all 24 contracts", lambda: passes()[1] == 24)
     shell("input keyevent HOME")
 
     n = passes()[0]
@@ -191,6 +197,9 @@ def run(recorder, apk):
     wait("candles of all 24 coins are stored", lambda: desk("SELECT count(DISTINCT product) FROM candles") == 24, 60)
 
     start()
+    wait("the settings survive the update, so there is no introduction", shows("No strategy has passed its test yet"))
+    tap("Help")
+    tap("Show the introduction again", scrolling=True)
     wait("the introduction", shows("It mostly says stand aside"))
     time.sleep(2)
     shot("01-welcome")
@@ -287,6 +296,12 @@ def run(recorder, apk):
     wait("made-up prices are labelled", shows("Numere aleatorii"), 120)
     time.sleep(5)
     shot("08-made-up")
+    for part in range(1, 6):
+        shell("input swipe 500 1800 500 400 700")
+        time.sleep(2)
+        shot("08-made-up-%d" % part)
+    for _ in range(8):
+        shell("input swipe 500 500 500 1900 200")
     tap("Înapoi la datele reale")
     wait("real data stands aside", shows("Nicio strategie"))
     shot("09-romanian")

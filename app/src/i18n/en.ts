@@ -23,6 +23,17 @@ export const en = {
   limit_DAILY_LOSS_LIMIT: "Daily loss limit reached. No new trades until {time}.", limit_WEEKLY_LOSS_LIMIT: "Weekly loss limit reached. No new trades until {time}.",
   limit_DRAWDOWN_HALT: "Your account fell 10% from its best level. Stop trading and review every trade in the journal.",
   limit_REVIEWED: "Review done. New trades are possible from {time}.", review_done: "I have reviewed my trades", review_question: "Have you read through every losing trade? Trading opens again 24 hours after you confirm.",
+  // the dashboard
+  stamp_paper: "Paper only", stamp_paper_text: "no real orders", stamp_made_up: "Simulation", stamp_made_up_text: "random prices", ticker_label: "Prices of {n} coins. Open the market.", exit_short: "Exit",
+  paper_result: "Paper result", paper_result_text: "All strategies added up. Each has its own paper account. After all costs.", paper_made_up_text: "Made up: random prices, no edge. After all costs.", won_lost: "Won / lost",
+  equity_curve: "Paper result over time", equity_zero: "Start. Red shows every fall from the best level.",
+  wave_title: "{coin}, 48 hours", orbit_title: "Coins, 24 hours", wave_label: "{coin} over the last 48 hours: {x}. One spoke for each hour.", days_short: "days", corner_wave: "{coin}, 48 hours", corner_up: "green: up", corner_down: "red: down",
+  r_recorder: "Last saved", r_state: "Now", r_next: "Next candle", r_signals: "Signals: {n}", mini_label: "{coin} chart",
+  circuit_title: "Path to a signal", circuit_text: "A strategy may signal only after the third gate. The fourth needs 56 days and 30 paper trades.",
+  gate_written: "Written", gate_recorded: "Data", gate_tested: "Test", gate_paper: "Paper", step_done: "done", step_now: "in progress", step_later: "not started",
+  funding_title: "Funding", funding_bars: "Longs pay in {longs} coins, shorts pay in {shorts}", fills_title: "Paper trades", fills_none: "None yet. They start when a strategy passes its test.", fill_gain: "Won", fill_loss: "Lost",
+  log_title: "Log", log_alert: "Alert", log_recorder: "Recorder", log_engine: "Engine", log_next: "Next", log_saved: "{n} coins saved", log_looked: "{strategies} strategies running, {signals} open signals", log_candle: "A 4-hour candle closes", log_closure: "Closes for an hour",
+  rec_on: "Rec", rec_off: "Off", motion: "Moving graphics", motion_text: "The ticker and the ring on the first screen. Off saves battery.",
   // signal
   action_LONG: "Long {coin}", action_SHORT: "Short {coin}", action_EXIT: "Exit {coin}", expired: "This signal has expired. Do not chase it.",
   withdrawn: "Coinbase corrected its prices after this signal, and it no longer appears. It is shown as it was sent.",
@@ -96,7 +107,7 @@ export const en = {
   about_line: "Watches 24 crypto futures on Coinbase and stands aside until a tested strategy sees a trade. It never trades.", version: "Version {version} ({build})", licence: "© 2026 gruntoneer-maba. MIT licence.", source: "Source code and contact", libraries: "Open-source licences", privacy: "Privacy",
   privacy_text: "Your journal, settings and recording stay on this phone. The app contacts Coinbase for public prices, resend.com if you turn on email, and healthchecks.io if you set it up. There is no account, no tracking and no advertising. Delete your data in Settings.",
   terms: "Not financial advice. Futures can lose more than you expect, and quickly. The app never places orders and never asks for a Coinbase key.",
-  libraries_text: "Python (PSF licence), Chaquopy (MIT), Capacitor (MIT), AndroidX (Apache 2.0), Preact (MIT), Atkinson Hyperlegible Next (SIL OFL 1.1), certifi (MPL 2.0), OpenSSL (Apache 2.0), SQLite (public domain), tzdata (Apache 2.0).",
+  libraries_text: "Python (PSF licence), Chaquopy (MIT), Capacitor (MIT), AndroidX (Apache 2.0), Preact (MIT), Atkinson Hyperlegible Next and JetBrains Mono (SIL OFL 1.1), certifi (MPL 2.0), OpenSSL (Apache 2.0), SQLite (public domain), tzdata (Apache 2.0).",
   // help
   help_search: "Search the manual", help_none: "Nothing found. Try another word.",
   // welcome

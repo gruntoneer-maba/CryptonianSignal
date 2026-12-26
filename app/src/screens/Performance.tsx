@@ -12,7 +12,7 @@ export function Performance() {
       const names = d.strategies.map((s: any) => s.name).filter((n: string) => d.curves[n]) as string[], chosen = names.includes(picked) ? picked : names[0];
       const title = (n: string) => (n === chosen ? code("name_", n) : t(("curve_" + n) as Key));
       const shown = [chosen, "btc", "trend"].filter((n): n is string => !!n && !!d.curves[n]);
-      const colours = ["var(--long)", "var(--short)", "var(--third)"];
+      const colours = ["var(--long)", "var(--warn)", "var(--third)"];
       const series: Series[] = shown.map((n) => ({ name: title(n), colour: colours[n === chosen ? 0 : n === "btc" ? 1 : 2]!, points: d.curves[n].line }));
       const mine = d.mine[money];
       return <>

@@ -11,7 +11,7 @@ export function Signal({ id }: { id: string }) {
     <Loaded of={view}>{(s) => {
       const enter = s.action !== "EXIT", own = mainAccount(values.equity_eur), mine = s.accounts?.[own];
       const levels: Level[] = enter ? [
-        { name: t("entry"), at: s.price, band: s.zone, colour: "var(--accent)" },
+        { name: t("entry"), at: s.price, band: s.zone, colour: "var(--warn)" },
         { name: t("stop"), at: s.stop, colour: "var(--bad)" },
         ...(s.target ? [{ name: t("target"), at: s.target, colour: "var(--good)" }] : []),
         ...(mine?.liquidation ? [{ name: t("liquidation"), at: mine.liquidation, colour: "var(--third)" }] : []),

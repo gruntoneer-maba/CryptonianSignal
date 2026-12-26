@@ -155,12 +155,19 @@ def made_up(day: int) -> Scene:
         markets[coin] = Market(spec, bars, costs_for(coin, DEFAULTS), assumed, DEMO_MARGIN.get(coin) or margin_for(coin, DEFAULTS),
                                MADE_UP, closures=False)
         snapshots[coin] = _made_up_quote(coin, bars[-1], end, markets[coin].margin)
+    extras = tuple(c for c in CONTRACTS if c not in DEMO_COINS)         # only to look at: no strategy trades them
+    rates = {c: 0.0000125 for c in DEMO_COINS}
+    for i, (coin, bars) in enumerate(made_up_prices(extras, 60, DEMO_SEED + 1, start=end - 60 * DAY).items()):
+        spec, k = CONTRACTS[coin], 5_000 * CONTRACTS[coin].tick / bars[0].open
+        candles[coin] = [Bar(b.start, *(spec.round_price(p * k) for p in b[1:5]), round(b.volume, 1)) for b in bars]
+        rates[coin] = ((i * 7) % 21 - 8) * 2.5e-6
+        snapshots[coin] = dict(_made_up_quote(coin, candles[coin][-1], end, margin_for(coin, DEFAULTS)), funding_rate=rates[coin])
     split = start + DEMO_TEST * DAY
     chosen = tuple(Approved(name, {k: v[len(v) // 2] for k, v in grid.items()}, (1, -1), DEMO_COINS, (), split) for name, grid in GRIDS.items())
     past = {a.strategy: _test_part(markets, a, split).trades for a in chosen}
     engines, paused = by_strategy(markets, chosen, past)
     scene = Scene(MADE_UP, end, end, DEMO_EURUSD, snapshots, candles,
-                  {c: {t: 0.0000125 for t in range(end - 14 * DAY, end + 1, HOUR)} for c in DEMO_COINS},
+                  {c: {t: r for t in range(end - 14 * DAY, end + 1, HOUR)} for c, r in rates.items()},
                   engines, chosen, past, paused, benchmarks=benchmarks(markets, split), paper_since=split)
     scene.journal = _made_up_journal(scene)
     return scene

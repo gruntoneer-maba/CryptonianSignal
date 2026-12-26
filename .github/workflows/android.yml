@@ -40,21 +40,22 @@ jobs:
             sleep "$wait"
           done
           ./gradlew :app:assembleDebug :app:lintDebug --console=plain
-      - name: Build the first recorder, to test the update from it
+      - name: Build the version on the owner's phone, to test the update from it
         run: |
-          git worktree add ../recorder 78fe42e948ee44235044beb18c5aac1d247be6375c23852aacee9cf2c757cd67  # version 0.1.31
-          cd ../recorder/android
+          git worktree add ../before 63913e75d1ef05139e7f4790c8d7a488f8ed0f0e6ef09b96bcd1f1bde452dafa  # version 0.2.45
+          (cd ../before/app && npm ci && npm run sync)
+          cd ../before/android
           for wait in 30 90 0; do
             ./gradlew :app:assembleDebug --console=plain && break
             sleep "$wait"
           done
-          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/recorder.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/before.apk"
       - name: Sign both with one throwaway key, or Android refuses the update
         run: |
           pass=$(openssl rand -hex 16)
           keytool -genkeypair -keystore "$RUNNER_TEMP/test.jks" -storepass "$pass" -alias test -keyalg RSA -keysize 2048 -dname CN=test
           signer=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          "$signer" sign --ks "$RUNNER_TEMP/test.jks" --ks-pass "pass:$pass" recorder.apk
+          "$signer" sign --ks "$RUNNER_TEMP/test.jks" --ks-pass "pass:$pass" before.apk
           "$signer" sign --ks "$RUNNER_TEMP/test.jks" --ks-pass "pass:$pass" --out signals.apk android/app/build/outputs/apk/debug/app-debug.apk
       - name: Let the emulator use hardware acceleration
         run: |
@@ -81,7 +82,7 @@ jobs:
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           pip install --quiet pillow
-          python android/smoke_test.py recorder.apk signals.apk screenshots
+          python android/smoke_test.py before.apk signals.apk screenshots
       - uses: actions/upload-artifact@v7
         if: always()
         with:
