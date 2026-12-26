@@ -1,4 +1,5 @@
 """A stand-in for Coinbase's private account addresses. Field names follow Coinbase's documentation, all values are made up."""
+import io
 import json
 import urllib.error
 import urllib.parse
@@ -20,7 +21,7 @@ usd = lambda x: {"value": str(x), "currency": "USD"}
 
 
 def http(code):
-    return urllib.error.HTTPError("https://x", code, "x", {}, None)
+    return urllib.error.HTTPError("https://x", code, "x", {}, io.BytesIO())      # Python 3.9 needs a body
 
 
 class Bank:
