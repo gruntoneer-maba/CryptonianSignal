@@ -1,7 +1,7 @@
 # The Android app
 
 One app that records the market, runs the approved strategies on the phone and sends alerts to the phone and by
-email. It never places an order and never asks for a Coinbase key.
+email. It never places an order. If you like, it reads your own Coinbase account with a key that may only view.
 
 **It says stand aside until a strategy has passed.** `cryptonian/approved.py` lists the strategies that have passed
 the [approved rules](PHASE2_PROTOCOL.md) on real prices. The list is empty, and no strategy or benchmark touches
@@ -12,7 +12,7 @@ prices in Settings. They are random and marked on every screen.
 
 ```
 app/        screens: Preact and TypeScript in a Capacitor WebView
-android/    the phone: wake-ups, notifications, files, encrypted email key
+android/    the phone: wake-ups, notifications, files, encrypted keys
 cryptonian/ the engine: Python, copied into the app unchanged by Chaquopy
 ```
 
@@ -52,6 +52,27 @@ Resend's test sender delivers only to the address of your own account. The key i
 and is not in the backup. A dead phone can't send anything, so silence is reported by
 [healthchecks.io](RECORDER.md#on-an-android-phone).
 
+## Your Coinbase account
+
+Optional, on the "Coinbase account" screen. Once an hour the app reads cash, open positions and futures trades, and
+puts each trade in the journal as real. The key stays on the Java side (`CoinbaseKey.java`), encrypted by the Android
+Keystore. It signs a token for one address at a time, and only for GET on these five:
+
+`key_permissions`, `accounts`, `cfm/balance_summary`, `cfm/positions`, `orders/historical/fills`
+
+- **Only a key that can do nothing but look.** The app asks Coinbase what the key may do before every reading. If it can
+  trade or transfer, or Coinbase does not say clearly that it can't, the app refuses it. A key that gains such a right
+  later is deleted, with an alert.
+- **What it can't know, it says.** The list of trades holds no stops, so the owner writes them down, and until then the
+  whole position counts as at risk. Funding is estimated from the recorded rates, or marked unknown.
+- **What Coinbase doesn't show is marked as not shown.** Whether these addresses answer for a futures account in Ireland
+  is not documented, and older trades may need extra confirmation that a key can't give. Neither has been tried yet: the
+  tests use a stand-in for Coinbase with made-up accounts.
+- Trades from before the connection count in the results, not in the loss limits.
+
+The key must be made with the ECDSA algorithm at
+[portal.cdp.coinbase.com](https://portal.cdp.coinbase.com/api-keys/secret), with only the View permission.
+
 ## Limits
 
 Risk for each trade is 0.25% (at most 0.5%), total leverage 0.33, losses 1% a day and 3% a week, and everything stops
@@ -62,9 +83,9 @@ trading during a loss limit.
 ## Data
 
 Everything stays on the phone: `market.sqlite` holds the recording, `signals.sqlite` the settings, journal, candles
-and alerts. The app contacts Coinbase for public prices, resend.com and healthchecks.io if you set them up, and
+and alerts. The app contacts Coinbase for public prices and, if you connect it, your own account. It contacts resend.com and healthchecks.io if you set them up, and
 nothing else. The backup holds settings and journal, encrypted with AES-256-GCM and a key derived from your password
-(PBKDF2, 600,000 rounds). A forgotten password can't be recovered.
+(PBKDF2, 600,000 rounds). The email key and the Coinbase key are not in it. A forgotten password can't be recovered.
 
 ## Not there yet
 

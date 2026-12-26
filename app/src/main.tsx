@@ -8,6 +8,7 @@ import type { ComponentChildren } from "preact";
 import { ask, native } from "./engine";
 import { language, problem, setLanguage, t, type Key } from "./i18n";
 import { Mine, type Me } from "./me";
+import { Account } from "./screens/Account";
 import { Calculator } from "./screens/Calculator";
 import { About, Help, More, Welcome } from "./screens/Info";
 import { Entry, Journal, Trade } from "./screens/Journal";
@@ -29,7 +30,7 @@ const ICONS: Record<string, string> = {
 const Icon = ({ name }: { name: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[name]} stroke-width={name === "more" ? 3 : undefined} /></svg>;
 
 const TABS = ["today", "market", "calculator", "journal"], EXTRA = ["strategies", "performance", "settings", "help"];
-const UNDER: Record<string, string> = { signal: "today", coin: "market", trade: "journal", entry: "journal", about: "help" };
+const UNDER: Record<string, string> = { signal: "today", coin: "market", trade: "journal", entry: "journal", about: "help", account: "settings" };
 
 function route() {
   const [path = "", query = ""] = location.hash.replace(/^#\/?/, "").split("?");
@@ -49,6 +50,7 @@ function screen(r: ReturnType<typeof route>): [title: string, body: ComponentChi
     case "trade": return [t("add_trade"), <Trade from={r.query} />];
     case "performance": return [t("performance"), <Performance />];
     case "settings": return [t("settings"), <Settings />];
+    case "account": return [t("account"), <Account />];
     case "help": return [t("help"), <Help />];
     case "about": return [t("about"), <About />];
     case "more": return [t("more"), <More />];

@@ -12,6 +12,7 @@ export interface Device {
   watchdog: string;
   mailTo: string;
   mailKey: boolean;
+  coinbaseKey: boolean;
   version: string;
   build: number;
   language: string;
@@ -28,6 +29,9 @@ interface Native {
   setMail(o: { to: string; key?: string }): Promise<void>;
   testMail(): Promise<{ code: string }>;
   testAlert(): Promise<void>;
+  connectAccount(o: { text: string }): Promise<{ code: string }>;
+  refreshAccount(): Promise<{ code: string }>;
+  disconnectAccount(): Promise<void>;
   saveRecording(): Promise<{ saved: boolean }>;
   saveFile(o: { name: string; data: string }): Promise<{ saved: boolean }>;
   openFile(): Promise<{ data?: string }>;

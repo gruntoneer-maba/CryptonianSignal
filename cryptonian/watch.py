@@ -15,6 +15,7 @@ import urllib.request
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from zoneinfo import ZoneInfo
 
+from . import account as own
 from . import desk as d
 from .app import active_signals, describe, guard, next_closure
 from .approved import APPROVED, Approved
@@ -44,6 +45,7 @@ TEXTS = {
         "funding_title": "Funding on {coin} is expensive", "funding": "At the current rate your position pays about €{cost} over the next day.",
         "margin_title": "Margin on {coin} went up", "margin": "Overnight margin for your position is now {now}. It was {before} when you opened it.",
         "closure_title": "Trading pauses soon", "closure": "Coinbase closes these contracts for an hour from {time}. Your stop can't fill until it reopens.",
+        "key_title": "Coinbase key deleted", "key": "The key in this app can now trade or move money, so the app deleted it. Delete it at Coinbase too, and create one that can only view.",
         "test_title": "Test alert", "test": "This is a test. Alerts from this phone work.",
         "footer": "Alerts can arrive late or not at all. They are not a stop order.",
     },
@@ -60,6 +62,7 @@ TEXTS = {
         "funding_title": "Finanțarea pe {coin} este scumpă", "funding": "La rata actuală, poziția ta plătește circa €{cost} în următoarea zi.",
         "margin_title": "Marja pentru {coin} a crescut", "margin": "Marja peste noapte pentru poziția ta este acum {now}. Era {before} când ai deschis-o.",
         "closure_title": "Tranzacționarea se întrerupe în curând", "closure": "Coinbase închide aceste contracte pentru o oră de la {time}. Stopul tău nu se poate executa până la redeschidere.",
+        "key_title": "Cheia Coinbase a fost ștearsă", "key": "Cheia din aplicație poate acum să tranzacționeze sau să mute bani, așa că aplicația a șters-o. Șterge-o și la Coinbase și creează una care poate doar să vadă.",
         "test_title": "Alertă de test", "test": "Acesta este un test. Alertele de pe acest telefon funcționează.",
         "footer": "Alertele pot întârzia sau pot lipsi. Nu înlocuiesc un ordin stop.",
     },
@@ -182,7 +185,7 @@ def trade_alerts(s: Scene, desk: Desk, phone: Phone) -> List[Alert]:
             continue
         since = [b for b in s.candles.get(coin) or () if b.start >= e["opened"]]
         worst = min([x["last"]] + [b.low for b in since]) if side > 0 else max([x["last"]] + [b.high for b in since])
-        if (worst - e["stop"]) * side <= 0:
+        if e["stop"] is not None and (worst - e["stop"]) * side <= 0:
             out.append(("%s:stop:%s" % (id, e["stop"]), phone.say("stop_title", coin=coin), phone.say("stop", price="%.6g" % x["last"], stop="%.6g" % e["stop"])))
         notional = spec.notional(x["last"], int(e["contracts"]))
         cost = side * notional * (x["funding_rate"] or 0.0) * 24
@@ -261,12 +264,30 @@ def look(recording: Store, desk: Desk, source: CoinbasePublic, phone: Phone, key
     return {"alerts": alerts, "fresh": fresh, "email_problem": problem}
 
 
-def pass_once(recording_path: str, desk_path: str, language: str, zone: str, key: str, to: str) -> str:
+def own_account(recording: Store, desk: Desk, phone: Phone, key: Any, now: int, transport: own.Send = own.send) -> Dict[str, Any]:
+    """Read the owner's account once an hour. A key that has gained a dangerous right is dropped, and the owner is told."""
+    if key is None or not own.due(desk, now):
+        return {"drop_key": False, "alerts": []}
+    try:
+        code = own.update(recording, desk, key.token, now, transport)
+    except Exception as e:                   # a surprise in the account must not stop the market alerts
+        desk.log(now, "ALL", "ACCOUNT_FAILED", type(e).__name__)
+        return {"drop_key": False, "alerts": []}
+    if code != "KEY_CAN_TRADE":
+        return {"drop_key": False, "alerts": []}
+    title, body = phone.say("key_title"), phone.say("key")
+    desk.raise_alert("key:%d" % now, now, title, body)
+    return {"drop_key": True, "alerts": [{"key": "key:%d" % now, "title": title, "body": body, "quiet": False}]}
+
+
+def pass_once(recording_path: str, desk_path: str, language: str, zone: str, key: str, to: str, account_key: Any = None) -> str:
     connection, recording, desk = Connection(), Store(recording_path), Desk(desk_path)
     try:
         chosen = desk.get("set.language", "auto")
         phone = Phone(language if chosen == "auto" else chosen, zone)
-        return json.dumps(look(recording, desk, CoinbasePublic(connection, attempts=2), phone, key, to))
+        mine = own_account(recording, desk, phone, account_key, int(time.time()))      # first, so that new trades get their warnings now
+        found = look(recording, desk, CoinbasePublic(connection, attempts=2), phone, key, to)
+        return json.dumps(dict(found, alerts=mine["alerts"] + found["alerts"], drop_key=mine["drop_key"]))
     finally:
         connection.close()
         recording.close()

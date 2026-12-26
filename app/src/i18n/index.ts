@@ -27,7 +27,8 @@ export function code(prefix: string, value: string, fallback: Key = "err_OTHER")
 export function problem(e: unknown): string {
   const value = e instanceof Error ? e.message : String(e);
   const refused = /^EMAIL_REFUSED_(\d+)$/.exec(value);
-  return refused ? t("err_EMAIL_REFUSED", { code: refused[1]! }) : code("err_", value);
+  const hidden = /^ACCOUNT_NOT_SHOWN_(\d+)$/.exec(value);
+  return refused ? t("err_EMAIL_REFUSED", { code: refused[1]! }) : hidden ? t("err_ACCOUNT_NOT_SHOWN", { code: hidden[1]! }) : code("err_", value);
 }
 
 // The strategies explain themselves in English. Each sentence they can produce has a Romanian twin here, and a test checks that none is missing.

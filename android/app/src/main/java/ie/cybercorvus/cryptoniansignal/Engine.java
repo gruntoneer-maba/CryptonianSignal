@@ -10,6 +10,8 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.IOException;
+import java.security.GeneralSecurityException;
 import java.util.TimeZone;
 
 /** The bridge to the Python package. Slow: never call it on the main thread. */
@@ -56,10 +58,43 @@ final class Engine {
     }
 
     /** Fetches the closed candles, works out the signals and sends the emails. Returns the new alerts. */
-    static JSONArray look(Context c) throws JSONException {
-        String found = module(c, "watch").callAttr("pass_once", db(c), desk(c), Words.phone(c), TimeZone.getDefault().getID(),
-                Settings.mailKey(c), Settings.mailTo(c)).toString();
-        return new JSONObject(found).getJSONArray("alerts");
+    static JSONArray look(Context c) throws JSONException, GeneralSecurityException, IOException {
+        JSONObject found = new JSONObject(module(c, "watch").callAttr("pass_once", db(c), desk(c), Words.phone(c), TimeZone.getDefault().getID(),
+                Settings.mailKey(c), Settings.mailTo(c), Settings.coinbaseKey(c)).toString());
+        if (found.optBoolean("drop_key")) {
+            Settings.setCoinbaseKey(c, "");
+        }
+        return found.getJSONArray("alerts");
+    }
+
+    /** Keeps the key only if Coinbase says that it can do nothing but look. Returns "" or a code. */
+    static String connectAccount(Context c, String text) throws GeneralSecurityException, IOException {
+        try {
+            String code = module(c, "account").callAttr("connect", db(c), desk(c), CoinbaseKey.read(text)).toString();
+            if (code.isEmpty()) {
+                Settings.setCoinbaseKey(c, text);
+            }
+            return code;
+        } catch (CoinbaseKey.Unusable e) {
+            return e.getMessage();
+        }
+    }
+
+    static String refreshAccount(Context c) throws GeneralSecurityException, IOException {
+        CoinbaseKey key = Settings.coinbaseKey(c);
+        if (key == null) {
+            return "KEY_NOT_FOUND";
+        }
+        String code = module(c, "account").callAttr("refresh", db(c), desk(c), key).toString();
+        if (code.equals("KEY_CAN_TRADE")) {
+            Settings.setCoinbaseKey(c, "");
+        }
+        return code;
+    }
+
+    static void disconnectAccount(Context c) throws GeneralSecurityException, IOException {
+        Settings.setCoinbaseKey(c, "");
+        module(c, "account").callAttr("disconnect", desk(c));
     }
 
     static String testMail(Context c) {

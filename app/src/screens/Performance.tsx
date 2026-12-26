@@ -2,11 +2,12 @@ import { Lines, type Series } from "../charts";
 import { eur, percent, plain } from "../format";
 import { code, t, type Key } from "../i18n";
 import { useState } from "preact/hooks";
+import { useMe } from "../me";
 import { Choice, Fact, Facts, Loaded, Notice, Section, Select, useView } from "../ui";
 
 export function Performance() {
   const view = useView<any>("performance");
-  const [money, setMoney] = useState<"paper" | "real">("paper"), [picked, setPicked] = useState("");
+  const [money, setMoney] = useState<"paper" | "real">(useMe().device.coinbaseKey ? "real" : "paper"), [picked, setPicked] = useState("");
   return (
     <Loaded of={view}>{(d) => {
       const names = d.strategies.map((s: any) => s.name).filter((n: string) => d.curves[n]) as string[], chosen = names.includes(picked) ? picked : names[0];
@@ -45,6 +46,7 @@ export function Performance() {
             <h3>{t("mistakes")}</h3>
             <Facts>
               <Fact name={t("followed")}>{eur(mine.followed_eur, true)}</Fact>
+              {mine.unchecked > 0 && <Fact name={t("unchecked", { n: mine.unchecked })}>{eur(mine.unchecked_eur, true)}</Fact>}
               <Fact name={`${t("broke_rules")} (${mine.mistakes})`}>{eur(mine.mistakes_eur, true)}</Fact>
               {Object.entries(mine.by_flag).map(([f, [n, sum]]: any) => <Fact key={f} name={`${code("flag_", f)} (${n})`}>{eur(sum, true)}</Fact>)}
             </Facts>

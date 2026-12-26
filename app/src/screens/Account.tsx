@@ -1,0 +1,98 @@
+/** The owner's own Coinbase account, seen through a key that can only look. */
+import { useState } from "preact/hooks";
+import { fromBase64 } from "../backup";
+import { EngineError, native } from "../engine";
+import { eur, moment, plain, price } from "../format";
+import { problem, t } from "../i18n";
+import { useMe } from "../me";
+import { attempt, Button, changed, Chip, Confirm, Fact, Facts, Field, go, Loaded, Notice, sayKey, Section, Side, useView } from "../ui";
+import { set } from "./Settings";
+
+const KEYS = "https://portal.cdp.coinbase.com/api-keys/secret";
+const STEPS = ["key_step_1", "key_step_2", "key_step_3", "key_step_4", "key_step_5"] as const;
+
+export function Account() {
+  const { device, values } = useMe(), view = useView<any>("own_account");
+  if (values.demo) return <Notice title={t("account_demo")} />;
+  return <Loaded of={view}>{(d) => (device.coinbaseKey && d.known ? <Shown d={d} /> : <Connect trouble={d.known?.problem ?? null} />)}</Loaded>;
+}
+
+function Connect({ trouble }: { trouble: string | null }) {
+  const [text, setText] = useState(""), [error, setError] = useState<string | null>(null);
+  const use = async (key: string) => {
+    setError(null);
+    try {
+      const { code } = await native.connectAccount({ text: key });
+      if (code) throw new EngineError(code);
+      setText("");
+      sayKey("account_connected");
+      changed();
+    } catch (e) { setError(problem(e)); }
+  };
+  const choose = async () => {
+    const { data } = await native.openFile();
+    if (data) await use(new TextDecoder().decode(fromBase64(data)));
+  };
+  return <>
+    <p>{t("account_intro")}</p>
+    {trouble && !error && <Notice kind="bad" title={problem(new EngineError(trouble))} />}
+    <Section title={t("key_make")}><div class="card">
+      <ol class="steps-list">{STEPS.map((k) => <li key={k}>{t(k)}</li>)}</ol>
+      <div class="buttons"><Button onClick={() => native.browse({ url: KEYS })}>{t("key_open")}</Button></div>
+    </div></Section>
+    <Section title={t("key_enter")}><div class="card">
+      <div class="buttons"><Button kind="main" onClick={choose}>{t("key_file")}</Button></div>
+      <Field label={t("key_paste")} type="password" value={text} onInput={setText} />
+      <div class="buttons"><Button disabled={!text.trim()} onClick={() => use(text)}>{t("key_use")}</Button></div>
+      {error && <Notice kind="bad" title={error} />}
+      <p class="quiet">{t("key_safe")}</p>
+    </div></Section>
+  </>;
+}
+
+function Shown({ d }: { d: any }) {
+  const [asking, setAsking] = useState(false), k = d.known, f = k.futures, missing = k.missing ?? {};
+  const read = async () => { const { code } = await native.refreshAccount(); changed(); if (code) throw new EngineError(code); };
+  const usable = d.equity_eur > 0 ? Math.floor(d.equity_eur * 100) / 100 : null;
+  const dollars = (x: number, signed = false) => plain(x, 2, signed) + " " + (f?.currency ?? "USD");
+  return <>
+    <div class="chips"><Chip>{t("real")}</Chip><Chip kind="good">{t("view_only")}</Chip></div>
+    {k.problem && <Notice kind="bad" title={problem(new EngineError(k.problem))} />}
+    {!k.ts ? !k.problem && <p>{t("account_empty")}</p> : <>
+      <Section title={t("account_money")}>
+        <Facts>
+          <Fact name={t("account_total")} note={t(missing.cash || missing.futures ? "account_total_part" : "account_total_note")} strong>{eur(d.equity_eur)}</Fact>
+          {(k.cash ?? []).map(([currency, x]: [string, number]) => <Fact key={currency} name={`${t("account_cash")}, ${currency}`}>{plain(x)}</Fact>)}
+          {f && <>
+            <Fact name={t("futures_cash")}>{dollars(f.cash)}</Fact>
+            <Fact name={t("futures_open")}>{dollars(f.open_result, true)}</Fact>
+            <Fact name={t("futures_margin")}>{dollars(f.margin)}</Fact>
+            <Fact name={t("futures_buffer")} note={t("futures_buffer_note")}>{dollars(f.buffer)}</Fact>
+          </>}
+        </Facts>
+        {!f && !missing.futures && <p class="quiet">{t("futures_none")}</p>}
+        {(["cash", "futures"] as const).filter((x) => missing[x]).map((x) => <Notice key={x} kind="warn" title={t(x === "cash" ? "cash_hidden" : "futures_hidden")} text={problem(new EngineError(missing[x]))} />)}
+        {usable && Math.abs(usable - (d.setting_eur ?? 0)) > 0.01 * usable && <div class="buttons"><Button onClick={() => set("equity_eur", usable)}>{t("account_use", { x: eur(usable) })}</Button></div>}
+      </Section>
+      <Section title={t("account_positions")}>
+        {missing.positions ? <Notice kind="warn" title={t("positions_hidden")} text={problem(new EngineError(missing.positions))} />
+          : !k.positions?.length ? <p class="quiet">{t("positions_none")}</p>
+          : <ul class="rows">{k.positions.map((p: any) => <li key={p.product}><div class="row">
+              <span><b>{p.coin ?? p.product}</b> <Side d={p.direction} /><small>{t("position_line", { n: plain(p.contracts, 0), entry: price(p.entry), price: price(p.price) })}</small></span>
+              <span>{dollars(p.result, true)}</span></div></li>)}</ul>}
+      </Section>
+      <Section title={t("account_trades")}>
+        <p>{t("account_trades_text", { n: d.from_coinbase })}</p>
+        {missing.trades && <Notice kind="warn" title={t("trades_hidden")} text={problem(new EngineError(missing.trades))} />}
+        {k.older_hidden && !missing.trades && <Notice kind="warn" title={t("trades_older")} />}
+        {k.cut?.length > 0 && <Notice kind="warn" title={t("trades_cut", { coins: k.cut.join(", ") })} />}
+        {k.unused > 0 && <p class="quiet">{t("trades_unused", { n: k.unused })}</p>}
+        <div class="buttons"><Button onClick={() => go("journal")}>{t("journal")}</Button><Button onClick={() => go("performance")}>{t("performance")}</Button></div>
+      </Section>
+    </>}
+    <p class="quiet">{k.ts ? t("account_read", { time: moment(k.ts) }) + " " : ""}{t("key_safe")}</p>
+    <div class="buttons"><Button kind="main" onClick={() => attempt(read, "account_updated")}>{t("account_now")}</Button><Button onClick={() => setAsking(true)}>{t("account_off")}</Button></div>
+    {asking && <Confirm danger text={t("account_off_question")} yes={t("account_off")} onNo={() => setAsking(false)}
+      onYes={async () => { await attempt(() => native.disconnectAccount(), "account_is_off"); setAsking(false); changed(); }} />}
+  </>;
+}

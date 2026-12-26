@@ -39,7 +39,7 @@ jobs:
             ./gradlew :app:dependencies --configuration debugRuntimeClasspath --console=plain > /dev/null && break
             sleep "$wait"
           done
-          ./gradlew :app:assembleDebug :app:lintDebug --console=plain
+          ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug --console=plain
       - name: Build the version on the owner's phone, to test the update from it
         run: |
           git worktree add ../before 63913e75d1ef05139e7f4790c8d7a488f8ed0f0e6ef09b96bcd1f1bde452dafa  # version 0.2.45

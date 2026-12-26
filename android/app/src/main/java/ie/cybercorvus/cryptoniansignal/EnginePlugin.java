@@ -119,6 +119,7 @@ public class EnginePlugin extends Plugin {
             o.put("watchdog", Settings.watchdog(c));
             o.put("mailTo", Settings.mailTo(c));
             o.put("mailKey", !Settings.mailKey(c).isEmpty());
+            o.put("coinbaseKey", Settings.coinbaseKey(c) != null);
             o.put("version", BuildConfig.VERSION_NAME);
             o.put("build", BuildConfig.VERSION_CODE);
             o.put("language", Words.phone(c));
@@ -200,6 +201,25 @@ public class EnginePlugin extends Plugin {
     @PluginMethod
     public void testMail(PluginCall call) {
         work(call, () -> answer("code", Engine.testMail(getContext())));
+    }
+
+    @PluginMethod
+    public void connectAccount(PluginCall call) {
+        String text = call.getString("text", "");
+        work(call, () -> answer("code", Engine.connectAccount(getContext(), text)));
+    }
+
+    @PluginMethod
+    public void refreshAccount(PluginCall call) {
+        work(call, () -> answer("code", Engine.refreshAccount(getContext())));
+    }
+
+    @PluginMethod
+    public void disconnectAccount(PluginCall call) {
+        work(call, () -> {
+            Engine.disconnectAccount(getContext());
+            return new JSObject();
+        });
     }
 
     @PluginMethod

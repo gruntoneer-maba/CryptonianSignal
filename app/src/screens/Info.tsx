@@ -11,7 +11,7 @@ import { set } from "./Settings";
 const REPOSITORY = "https://github.com/gruntoneer-maba/cryptoniansignal";
 
 export function More() {
-  return <ul class="rows">{(["strategies", "performance", "settings", "help", "about"] as Key[]).map((k) => <li key={k}><a class="row" href={"#/" + k}><b>{t(k)}</b><span aria-hidden="true">›</span></a></li>)}</ul>;
+  return <ul class="rows">{(["strategies", "performance", "account", "settings", "help", "about"] as Key[]).map((k) => <li key={k}><a class="row" href={"#/" + k}><b>{t(k)}</b><span aria-hidden="true">›</span></a></li>)}</ul>;
 }
 
 export function Help() {

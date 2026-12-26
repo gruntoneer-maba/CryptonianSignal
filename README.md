@@ -8,7 +8,7 @@ strategies that pass. Until then it says to stand aside.
 **Status: preparing Phase 2 of 5. Four strategies are written but have run on made-up prices only, so there
 is no evidence of an edge.**
 
-This software never places orders, holds funds or asks for an API key. It is not financial advice.
+This software never places orders or holds funds. The app can read your own Coinbase account with a key that may only view, and refuses any other. It is not financial advice.
 Futures can lose more than you expect, and quickly.
 
 ## What is here
