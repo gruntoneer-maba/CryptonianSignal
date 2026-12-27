@@ -18,7 +18,8 @@ export function SpotMarket() {
   const view = useView<any>("spot_market"), { values } = useMe();
   return <><Halves on="spot" />
     <Loaded of={view}>{(d) => {
-      const rows = d.rows as any[], barred = rows.filter((r) => r.sold_in?.length === 0), open = rows.filter((r) => r.sold_in?.length !== 0);
+      const rows = d.rows as any[], ending = rows.filter((r) => r.ends), stay = rows.filter((r) => !r.ends);
+      const barred = stay.filter((r) => r.sold_in?.length === 0), open = stay.filter((r) => r.sold_in?.length !== 0);
       const cheap = open.filter((r) => !r.dear && !r.unknown), dear = open.filter((r) => r.dear), unknown = open.filter((r) => r.unknown);
       return <>
         <ul class="rows"><li><a class="row" href="#/spikes"><span><b>{t("spikes")}</b><small>{t(values.spikes ? "spikes_on" : "spikes_off")}</small></span><span aria-hidden="true">›</span></a></li></ul>
@@ -26,17 +27,22 @@ export function SpotMarket() {
         {cheap.length > 0 && <Section title={t("spot_cheap")} aside={<span class="quiet">{cheap.length}</span>}><p class="quiet">{t("spot_cheap_text", { usd: usd(d.size) })}</p><Coins rows={cheap} /></Section>}
         {dear.length > 0 && <Section title={t("spot_dear")} aside={<span class="quiet">{dear.length}</span>}><p class="quiet">{t("spot_dear_text")}</p><Coins rows={dear} /></Section>}
         {unknown.length > 0 && <Section title={t("spot_unknown")}><p class="quiet">{t("spot_unknown_text")}</p><Coins rows={unknown} /></Section>}
+        {ending.length > 0 && <Section title={t("spot_ending")} aside={<span class="quiet">{ending.length}</span>}><p class="quiet">{t("spot_ending_text")}</p><Coins rows={ending} /></Section>}
         {barred.length > 0 && <Section title={t("spot_barred")}><p class="quiet">{t("spot_barred_text")}</p><Coins rows={barred} /></Section>}
         {rows.length > 0 && <p class="quiet">{t("spot_rule", { usd: compact(d.least_day_usd) })} {t(d.fee.own ? "fee_own" : "fee_assumed", { x: percent(d.fee.share, 2) })} {t("updated", { time: moment(d.ts) })}.</p>}
       </>;
     }}</Loaded></>;
 }
 
+/** Coinbase's own notice that it will stop trading a coin. */
+const endsText = (x: { at: number | null }) => (x.at ? t("ends_at", { time: moment(x.at) }) : t("ends_soon"));
+export const Ends = ({ of }: { of?: { at: number | null } | null }) => (of ? <small class="down-text">{endsText(of)}</small> : null);
+
 const Coins = ({ rows }: { rows: any[] }) => (
   <ul class="rows">{rows.map((r) => (
     <li key={r.coin}><a class="row coin-row" href={"#/spot/" + r.coin}>
       <i class="round" style={badge(r.coin)} aria-hidden="true">{r.coin.slice(0, 5)}</i>
-      <span><b>{r.coin}</b><small>{r.name}. {r.even === null ? compact(r.day_usd) : t("costs_line", { x: percent(r.even, 1) })}</small></span>
+      <span><b>{r.coin}</b><small>{r.name}. {r.even === null ? compact(r.day_usd) : t("costs_line", { x: percent(r.even, 1) })}</small><Ends of={r.ends} /></span>
       <span>{price(r.price)}<small><Change x={r.change} /></small></span>
     </a></li>
   ))}</ul>
@@ -96,7 +102,7 @@ export function Spikes() {
           <ul class="rows">{d.risen.map((r: any) => (
             <li key={r.coin}><div class="row coin-row">
               <i class="round" style={badge(r.coin)} aria-hidden="true">{r.coin.slice(0, 5)}</i>
-              <span><b>{r.coin}</b><small>{t(("risen_" + r.why) as Key, { time: r.ts ? moment(r.ts) : "", rise: percent(r.rise, 1), usd: compact(r.usd), need: compact(r.need), day: compact(r.day_usd), least: compact(d.rules.least_day_usd), limit: percent(d.rules.rise, 0) })}</small></span>
+              <span><b>{r.coin}</b><small>{t(("risen_" + r.why) as Key, { time: r.ts ? moment(r.ts) : "", rise: percent(r.rise, 1), usd: compact(r.usd), need: compact(r.need), day: compact(r.day_usd), least: compact(d.rules.least_day_usd), limit: percent(d.rules.rise, 0) })}</small><Ends of={r.ends} /></span>
               <span><Change x={r.change} /></span>
             </div></li>))}</ul>
         </Section>}
@@ -138,6 +144,7 @@ export function SpotCoin({ coin, spike }: { coin: string; spike: string | null }
         </Panel>}
         {s && age > OLD ? <Notice kind="warn" title={t("spike_old")} text={t("spike_old_text")} />
           : <Notice kind="warn" title={t("spike_warning")} text={t("spike_warning_text")} />}
+        {d.ends && <Notice kind="bad" title={endsText(d.ends)} text={t("ends_text")}>{d.ends.link && <Button onClick={() => native.browse({ url: d.ends.link })}>{t("ends_open")}</Button>}</Notice>}
         {d.halt.real && <Notice kind="bad" title={code("block_", d.halt.real)} />}
         {d.sold_in?.length === 0 && <Notice kind="bad" title={t("spot_barred_text")} />}
         <Facts>

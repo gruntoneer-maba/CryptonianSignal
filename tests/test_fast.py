@@ -485,3 +485,13 @@ def test_a_list_from_an_older_version_still_shows(world, filled):  # noqa: F811
     world.desk.put("spot.list", {"ts": known["ts"], "coins": [{k: v for k, v in c.items() if k != "joined"} for c in known["coins"]]})
     assert filled("spikes")["risen"] == []
     assert world.fake.spot and spot.update_list(world.desk, world.source, NOW) and world.desk.get("spot.list")["coins"][0]["joined"] == 0
+
+
+def test_an_alert_for_a_coin_that_coinbase_will_stop_trading_says_so_first(world):
+    world.desk.change("spot_budget_usd", 2000, NOW)
+    world.desk.put("spot.ends", {"ts": NOW, "coins": {"PEPE": {"at": NOW + 9 * DAY, "link": None}}})
+    world.quietly(6)
+    world.traded(200_000)
+    world.tick(106)
+    body = world.out.alerts[0][2]
+    assert body.startswith("Warning: Coinbase says it stops trading this coin on " + WORDS.time(NOW + 9 * DAY)) and "Your limits allow at most" not in body

@@ -1,3 +1,4 @@
+import datetime as dt
 import json
 
 import pytest
@@ -8,7 +9,7 @@ from cryptonian.bars import DAY, HOUR
 from cryptonian.coinbase import CoinbasePublic
 from cryptonian.desk import Desk, Refused
 from cryptonian.spikes import after_costs
-from tests.fakes import FakeCoinbase, spot_product
+from tests.fakes import FakeCoinbase, spot_product, suspension
 from tests.test_app import NOW, filled, phone  # noqa: F401
 
 THIN = {"bids": [(98, 1_000)], "asks": [(102, 1_000)]}
@@ -49,14 +50,14 @@ def test_coins_tied_to_something_else_are_left_out(coin, name, listed):
 def test_the_list_is_read_hourly_and_the_order_books_every_six_hours(market, desk):
     fake, source = market
     spot.update(desk, source, NOW, lambda: False)
-    assert len(fake.calls) == 4 and desk.get("spot.costs")["PEPE"]["share"] == pytest.approx(1 - 99.95 / 100.05)
+    assert len(fake.calls) == 5 and desk.get("spot.costs")["PEPE"]["share"] == pytest.approx(1 - 99.95 / 100.05)
     fake.calls.clear()
     spot.update(desk, source, NOW + 600, lambda: False)
     assert fake.calls == []
     spot.update(desk, source, NOW + HOUR, lambda: False)
     assert len(fake.calls) == 1
     spot.update(desk, source, NOW + 6 * HOUR, lambda: False)
-    assert len(fake.calls) == 5
+    assert len(fake.calls) == 6
 
 
 def test_without_a_connection_the_old_list_stays(market, desk):
@@ -64,7 +65,7 @@ def test_without_a_connection_the_old_list_stays(market, desk):
     spot.update(desk, source, NOW, lambda: False)
     fake.fail = [OSError("down")] * 99
     spot.update(desk, source, NOW + DAY, lambda: False)
-    assert len(desk.get("spot.list")["coins"]) == 3 and len(fake.fail) == 95           # the list and three books, then no more
+    assert len(desk.get("spot.list")["coins"]) == 3 and len(fake.fail) == 94           # the list, the notices and three books, then no more
 
 
 def test_the_screen_marks_costly_coins(market, desk, filled):  # noqa: F811
@@ -164,3 +165,53 @@ def test_the_owner_can_not_choose_a_made_up_exit_or_rise(desk):
     for key, value in (("spike_rise", 0.01), ("spike_exit", "hope"), ("spikes", 1)):
         with pytest.raises(Refused):
             desk.change(key, value, NOW)
+
+
+# Coins that Coinbase will stop trading ---------------------------------------------------------------
+def utc(*a):
+    return int(dt.datetime(*a, tzinfo=dt.timezone.utc).timestamp())
+
+
+def test_the_date_is_read_from_coinbases_own_words():
+    found = spot.endings([suspension("00-USD, ONE-USD and TWO-USD"), suspension("SUMMER-USD", "6 July 2027"),
+                          suspension("VAGUE-USD", "a later date"), suspension("NEVER-USD", "31 February 2027"),
+                          suspension("PAIR-USDT, ODD-BTC, CRV-EUR"), {"name": "NEW-USD Markets Open", "incident_updates": []}, {"name": None}])
+    assert {k: v["at"] for k, v in found.items()} == {"00": utc(2027, 1, 7, 19), "ONE": utc(2027, 1, 7, 19), "TWO": utc(2027, 1, 7, 19),
+                                                      "SUMMER": utc(2027, 7, 6, 18), "VAGUE": None, "NEVER": None}
+    changed = suspension("ONE-USD")
+    changed["incident_updates"].insert(0, {"body": "We will now suspend trading for Coin One (ONE) on 9 January 2027 on or around 9 AM ET."})
+    assert spot.endings([changed, suspension("ONE-USD", "1 January 2027")])["ONE"]["at"] == utc(2027, 1, 9, 14)        # the newest words count
+
+
+def test_notices_are_read_every_six_hours_and_outlive_the_page(market, desk):
+    fake, source = market
+    fake.notices = [suspension("PEPE-USD", "7 January 2027")]
+    spot.update(desk, source, NOW, lambda: False)
+    end = spot.ends(desk)["PEPE"]["at"]
+    fake.calls.clear()
+    spot.update(desk, source, NOW + 5 * HOUR, lambda: False)
+    assert not [c for c in fake.calls if "status." in c]
+    fake.notices = []
+    spot.update(desk, source, NOW + 6 * HOUR, lambda: False)
+    assert [c for c in fake.calls if "status." in c] and "PEPE" in spot.ends(desk)
+    spot.update_endings(desk, source, end + 31 * DAY)
+    assert spot.ends(desk) == {}
+
+
+def test_when_the_notices_can_not_be_read_the_old_ones_stay_and_it_tries_again(market, desk):
+    fake, source = market
+    fake.notices = [suspension("PEPE-USD", "7 January 2027")]
+    spot.update_endings(desk, source, NOW)
+    fake.fail = [OSError("down")]
+    spot.update_endings(desk, source, NOW + 7 * HOUR)
+    assert "PEPE" in spot.ends(desk) and desk.get("spot.ends")["ts"] == NOW
+
+
+def test_every_screen_with_the_coin_carries_the_warning(market, desk, filled):  # noqa: F811
+    fake, source = market
+    fake.spot[0]["price_percentage_change_24h"] = "40"
+    fake.notices = [suspension("PEPE-USD", "7 January 2027")]
+    spot.update(desk, source, NOW, lambda: False)
+    rows = {r["coin"]: r for r in filled("spot_market")["rows"]}
+    assert rows["PEPE"]["ends"]["at"] and rows["BTC"]["ends"] is None
+    assert filled("spikes")["risen"][0]["ends"]["at"] and filled("spot_plan", coin="PEPE")["ends"]["link"].startswith("https://") and filled("spot_plan", coin="BTC")["ends"] is None

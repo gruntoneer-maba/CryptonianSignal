@@ -183,6 +183,9 @@ class Watcher:
             body += say("spike_costs", even="%.1f%%" % (100 * break_even(s["cost"], spot.fee(self.desk)["share"])))
         if (self.desk.get("halt") or {}).get("real"):
             return say("spike_title", coin=coin, rise="%.1f%%" % (100 * s["rise"])), body + say("spike_halt")
+        last = spot.ends(self.desk).get(coin)
+        if last:
+            return say("spike_title", coin=coin, rise="%.1f%%" % (100 * s["rise"])), (say("spike_ends_at", time=self.phone.time(last["at"])) if last["at"] else say("spike_ends")) + body
         most = spot.most(self.desk, now, "real", s["cost"] or 0.0, self.settings["spike_exit"])
         if most is not None:
             body += say("spike_most", most=int(most)) if most >= 1 else say("spike_none")

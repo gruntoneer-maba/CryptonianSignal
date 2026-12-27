@@ -5,8 +5,11 @@ its USDC pair from the same order book.
 """
 from __future__ import annotations
 
+import datetime as dt
 import re
 from typing import Any, Callable, Dict, List, Optional, Sequence
+
+from zoneinfo import ZoneInfo
 
 from . import desk as d
 from .bars import DAY, HOUR
@@ -21,7 +24,7 @@ TRIAL_USD = 250.0              # the size of the trade whose cost is shown
 DEAR = 0.005                   # a coin whose order book takes more than this from a small round trip is called costly
 FEE = 0.005                    # taker fee until the owner's key shows their own. From secondary sources, December 2026.
 RISEN = 12                     # how many of the day's largest rises are kept, watched or not
-LIST_EVERY, COSTS_EVERY = HOUR, 6 * HOUR
+LIST_EVERY, COSTS_EVERY, NOTICES_EVERY = HOUR, 6 * HOUR, 6 * HOUR
 
 
 def pairs(products: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -61,12 +64,58 @@ def update_list(desk: Desk, source: CoinbasePublic, now: int) -> bool:
         return False
 
 
+# Coins that Coinbase will stop trading ---------------------------------------------------------------
+MONTHS = "January February March April May June July August September October November December".split()
+LAST_DAY = re.compile(r"suspend trading\b.{0,400}?\bon (\d{1,2}) (%s),? (\d{4})(?:,? on or around (\d{1,2}) ?(AM|PM) ET)?" % "|".join(MONTHS), re.S)
+
+
+def endings(notices: Sequence[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    """For each coin whose dollar pair Coinbase says it will suspend: when, if it gives a date, and the notice itself.
+
+    The limit_only mark of a product is not enough: Coinbase also sets it for other reasons.
+    """
+    found: Dict[str, Dict[str, Any]] = {}
+    for n in notices:                                          # the newest first
+        name = str(n.get("name"))
+        if not name.startswith("Upcoming Trading Suspension"):
+            continue
+        at = None
+        for m in filter(None, (LAST_DAY.search(str(u.get("body"))) for u in n.get("incident_updates") or ())):
+            hour = int(m[4]) % 12 + (12 if m[5] == "PM" else 0) if m[4] else 12
+            try:
+                at = int(dt.datetime(int(m[3]), MONTHS.index(m[2]) + 1, int(m[1]), hour, tzinfo=ZoneInfo("America/New_York")).timestamp())
+            except ValueError:                                 # 31 February
+                continue
+            break
+        for coin in re.findall(r"\b([A-Z0-9]{1,20})-USD\b", name):
+            found.setdefault(coin, {"at": at, "link": n.get("shortlink")})
+    return found
+
+
+def update_endings(desk: Desk, source: CoinbasePublic, now: int) -> None:
+    """Only the newest notices are on the page, so older ones are kept until a month after their date."""
+    known = desk.get("spot.ends") or {"ts": 0, "coins": {}}
+    if now - known["ts"] < NOTICES_EVERY:
+        return
+    try:
+        coins_ = dict(known["coins"], **endings(source.notices()))
+    except DataError as e:
+        desk.log(now, "SPOT", "NOTICES_FAILED", str(e))
+        return
+    desk.put("spot.ends", {"ts": now, "coins": {k: v for k, v in coins_.items() if v["at"] is None or v["at"] > now - 30 * DAY}})
+
+
+def ends(desk: Desk) -> Dict[str, Dict[str, Any]]:
+    return (desk.get("spot.ends") or {"coins": {}})["coins"]
+
+
 def update(desk: Desk, source: CoinbasePublic, now: int, deadline: Callable[[], bool]) -> None:
     """Called after each round of recording. The list is read hourly, the order books every six hours."""
     known = desk.get("spot.list")
     if not known or now - known["ts"] >= LIST_EVERY - 60:
         update_list(desk, source, now)
         known = desk.get("spot.list")
+    update_endings(desk, source, now)
     costs, failures = desk.get("spot.costs", {}), 0
     watched = [c["coin"] for c in known["coins"]] if known else []
     for coin in watched:
@@ -87,7 +136,7 @@ def why_not_told(desk: Desk, now: float, watched_all_day: bool) -> List[Dict[str
     """The largest rises of the last day, and for each the alert it caused or the reason that there was none."""
     known, near = desk.get("spot.list") or {}, desk.get("spot.near", {})
     listed, told = {c["coin"]: c for c in known.get("coins", ())}, {s["coin"]: s["ts"] for s in reversed(desk.spikes(int(now) - DAY, 500))}
-    out = []
+    out, last = [], ends(desk)
     for r in known.get("risen", ()):
         coin, miss, joined = r["coin"], near.get(r["coin"]), (listed.get(r["coin"]) or {}).get("joined", 0)
         if coin in told:
@@ -104,7 +153,7 @@ def why_not_told(desk: Desk, now: float, watched_all_day: bool) -> List[Dict[str
             why = {"why": "JOINED", "ts": joined}
         else:
             why = {"why": "SLOW"}
-        out.append(dict(r, **why))
+        out.append(dict(r, ends=last.get(coin), **why))
     return out
 
 

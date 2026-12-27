@@ -75,6 +75,9 @@ and is not in the backup. A dead phone can't send anything, so silence is report
   the notification. The emulator test does this in Android's deep sleep. A real phone can be slower.
 - **Why there was no alert.** The spike screen lists the day's largest rises among all dollar coins, watched or not, each
   with the alert it caused or the reason that there was none. The first screen says whether the watch is running.
+- **Coins that Coinbase will stop trading** carry a warning with the date in the lists, on the account screen and in a
+  spike alert. The source is the notices on [status.exchange.coinbase.com](https://status.exchange.coinbase.com), read
+  every six hours. The `limit_only` mark is not used for this, because Coinbase also sets it for other reasons.
 - **After you buy.** The app can't see spot purchases. You enter one, choose one of four exit rules, and get an alert when
   it is reached. These rules are not tested either. The budget for spot and the risk limit cap the suggested amount.
 
