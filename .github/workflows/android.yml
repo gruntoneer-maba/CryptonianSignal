@@ -81,7 +81,7 @@ jobs:
       - name: Use the app
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          pip install --quiet pillow
+          pip install --quiet pillow cryptography
           python android/smoke_test.py before.apk signals.apk screenshots
       - uses: actions/upload-artifact@v7
         if: always()

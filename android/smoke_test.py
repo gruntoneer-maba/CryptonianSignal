@@ -3,8 +3,9 @@
 OLD_APK is the version on the owner's phone. The new one is installed over it, and must keep the recording and the settings.
 
 It uses the real Coinbase API. This repository is public and Coinbase's data is not ours to publish, so it prints counts
-only, and its screenshots show only plain words: everything else is painted over, unless the prices are made up. It needs Pillow for that. The emulator needs root (no Play Store image).
+only, and its screenshots show only plain words: everything else is painted over, unless the prices are made up. It needs Pillow for that, and cryptography to open a backup. The emulator needs root (no Play Store image).
 """
+import hashlib
 import io
 import json
 import re
@@ -17,6 +18,7 @@ import uuid
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -251,6 +253,34 @@ def random_key():
     return "organizations/%s/apiKeys/%s %s" % (uuid.uuid4(), uuid.uuid4(), made.strip().replace("\n", " "))
 
 
+def opened(file, password):
+    """What is inside a backup, worked out here without the app's own code."""
+    assert file[:9] == b"CSBACKUP\x01", file[:9]
+    key = hashlib.pbkdf2_hmac("sha256", password.encode(), file[13:29], int.from_bytes(file[9:13], "big"))
+    return json.loads(AESGCM(key).decrypt(file[29:41], file[41:], file[:41]))
+
+
+def weekly_backup():
+    password, folder = "parola-de-proba-27", "/sdcard/Documents"
+    write("Choose a password", password)
+    write("The same password again", password)
+    tap("Choose folder and turn on", scrolling=True)
+    tap("Use this folder")
+    tap("Allow")
+    found = wait("the first weekly backup is written at once", lambda: shell("ls %s/*weekly*.csbackup" % folder, check=False).strip())
+    wait("the folder is shown", shows("Back up there now"))
+    with tempfile.TemporaryDirectory() as d:
+        adb("pull", found, d + "/weekly")
+        inside = opened(Path(d + "/weekly").read_bytes(), password)
+    assert inside["manifest"]["app"] == APP and json.loads(inside["text"])["schema"] == 1, inside["manifest"]
+    assert password not in kept(), "the phone must not keep the password"
+    print("ok   the weekly backup opens on a computer with the password")
+    shell("rm -rf {0} && touch {0}".format(folder))
+    tap("Back up there now", scrolling=True)
+    wait("a lost folder is told, not hidden", shows("can't be reached any more"))
+    shell("rm {0} && mkdir {0}".format(folder))
+
+
 def start():
     shell("am start -W -n %s/.MainActivity" % APP)
 
@@ -328,8 +358,13 @@ def run(old_apk, apk):
     shot("04-search")
     tap("Thinly traded")
     wait("a coin that is not watched opens, with a warning", shows("Thinly traded, not watched"))
+    tap("Check before I buy", scrolling=True)
+    wait("the check reads the order book from Coinbase and shows the costs", shows("What it costs"))
+    shot("04-check")
     shell("input keyevent BACK")
-    wait("the back button returns to the search", shows("Most traded"))
+    wait("the back button returns to the coin", shows("Thinly traded, not watched"))
+    shell("input keyevent BACK")
+    wait("and to the search", shows("Most traded"))
     shell("input keyevent BACK")
     wait("and then to the spot coins", shows("break even"))
     tap("Ideas")
@@ -431,8 +466,10 @@ def run(old_apk, apk):
     assert rows in (24 * n, 24 * (n - 1)), (rows, n)
     print("ok   the copy imports on a computer: %d quotes" % rows)
 
+    weekly_backup()
+
     shell("cmd uimode night no")
-    for _ in range(4):
+    for _ in range(10):
         scroll(up=True)
     tap("Română", scrolling=True)
     wait("Romanian", shows("Limbă și aspect"))

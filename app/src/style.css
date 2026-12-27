@@ -95,6 +95,7 @@ button.row:active, a.row:active { background: var(--page); }
 .notice.warn { background: var(--warn-back); color: var(--warn); } .notice.bad { background: var(--bad-back); color: var(--bad); } .notice.good { background: var(--good-back); color: var(--good); }
 
 .button { min-height: 3rem; padding: 0.625rem 1.125rem; border-radius: 0.5rem; border: 1.5px solid var(--accent); background: none; color: var(--accent); font-weight: 600; }
+a.button { text-decoration: none; }
 .button.main { background: var(--accent); color: var(--on-accent); }
 .button.danger { border-color: var(--bad); color: var(--bad); }
 .button:disabled { opacity: 0.55; }
@@ -253,3 +254,5 @@ summary { min-height: 3rem; padding: 0.75rem 1rem; font-weight: 600; } details >
 @media (max-width: 21rem) { .board .pair { grid-template-columns: minmax(0, 1fr); } }
 :root[data-motion="off"] .tape { animation: none; } :root[data-motion="off"] .ticker { overflow-x: auto; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .tape { animation: none; } .ticker { overflow-x: auto; } }
+
+.row .two { display: grid; justify-items: end; white-space: nowrap; }

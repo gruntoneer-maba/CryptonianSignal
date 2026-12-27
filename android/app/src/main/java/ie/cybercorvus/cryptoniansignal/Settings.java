@@ -7,6 +7,9 @@ import android.security.keystore.KeyProperties;
 import android.util.Base64;
 import android.util.Log;
 
+import org.json.JSONException;
+import org.json.JSONObject;
+
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
@@ -19,7 +22,7 @@ import javax.crypto.spec.GCMParameterSpec;
 
 /** What the background work needs to know. The rest of the settings live in signals.sqlite. */
 final class Settings {
-    private static final String VAULT = "AndroidKeyStore", ALIAS = "email" /* now for both keys; a new name would lose the saved one */, CIPHER = "AES/GCM/NoPadding";
+    private static final String VAULT = "AndroidKeyStore", ALIAS = "email" /* now for all keys; a new name would lose the saved one */, CIPHER = "AES/GCM/NoPadding";
 
     private Settings() {}
 
@@ -82,6 +85,36 @@ final class Settings {
     /** An empty key deletes it. */
     static void setCoinbaseKey(Context c, String text) throws GeneralSecurityException, java.io.IOException {
         keep(c, "coinbase_key", text);
+    }
+
+    /** The weekly backup: folder, its name, salt, rounds, last, tried, problem, told. Empty if it is off. */
+    static JSONObject weekly(Context c) {
+        try {
+            return new JSONObject(prefs(c).getString("weekly", "{}"));
+        } catch (JSONException e) {
+            return new JSONObject();
+        }
+    }
+
+    static void setWeekly(Context c, JSONObject s) {
+        prefs(c).edit().putString("weekly", s.toString()).apply();
+    }
+
+    static void changeWeekly(Context c, String name, Object value) {
+        try {
+            setWeekly(c, weekly(c).put(name, value));
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** The key made from the backup password, or nothing. */
+    static String backupKey(Context c) {
+        return opened(c, "backup_key");
+    }
+
+    static void setBackupKey(Context c, String key) throws GeneralSecurityException, java.io.IOException {
+        keep(c, "backup_key", key);
     }
 
     // Keys are stored encrypted, with a key that Android itself keeps and never shows to the app. -------------

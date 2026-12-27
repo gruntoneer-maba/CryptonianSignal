@@ -13,6 +13,9 @@
     <string name="channel_alerts">Signals and alerts</string>
     <string name="channel_alerts_quiet">Alerts during quiet hours</string>
     <string name="channel_spikes">Spikes and coins you bought</string>
+    <string name="backup_failed">Weekly backup failed</string>
+    <string name="backup_folder_lost">The folder can\'t be reached any more. Tap to choose it again.</string>
+    <string name="backup_failed_help">The app tries again in a few hours. Tap to see it in Settings.</string>
     <string name="test_title">Test alert</string>
     <string name="test_text">Alerts on this phone work.</string>
 </resources>

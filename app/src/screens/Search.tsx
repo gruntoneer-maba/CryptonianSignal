@@ -11,7 +11,8 @@ const PAGE = 50;
 type Where = "all" | "futures" | "spot";
 const kept = { query: "", where: "all" as Where, sort: "traded" as "traded" | "name", shown: PAGE };      // still there after a look at a coin
 
-export function Search({ from }: { from: string | null }) {
+/** With `check`, a coin leads to the page that is read before buying it. */
+export function Search({ from, check }: { from: string | null; check?: boolean }) {
   const view = useView<any>("search"), [, redraw] = useState(0);
   if (history.state?.searched !== true) {        // opened from a tab, not reached again with "back"
     Object.assign(kept, { query: "", where: from === "spot" || from === "futures" ? from : "all", shown: PAGE });
@@ -19,8 +20,9 @@ export function Search({ from }: { from: string | null }) {
   }
   const set = (x: Partial<typeof kept>) => { Object.assign(kept, { shown: PAGE }, x); redraw((n) => n + 1); };
   return <>
+    {check && <p>{t("check_choose")}</p>}
     <Field label={t("coin_search")} note={t("coin_search_note")} type="search" value={kept.query} onInput={(query) => set({ query })} />
-    <div class="halves"><Choice label={t("coin_where")} value={kept.where} onChange={(where) => set({ where })} options={[["all", t("coin_all")], ["futures", t("futures")], ["spot", t("spot")]]} /></div>
+    {!check && <div class="halves"><Choice label={t("coin_where")} value={kept.where} onChange={(where) => set({ where })} options={[["all", t("coin_all")], ["futures", t("futures")], ["spot", t("spot")]]} /></div>}
     <div class="halves"><Choice label={t("coin_sort")} value={kept.sort} onChange={(sort) => set({ sort })} options={[["traded", t("sort_traded")], ["name", t("sort_name")]]} /></div>
     <Loaded of={view}>{(d) => {
       const rows = findCoins(d.rows as Found[], kept.query, kept.where, kept.sort);
@@ -28,7 +30,7 @@ export function Search({ from }: { from: string | null }) {
         {!d.ts && kept.where !== "futures" && <Notice title={t("coin_waiting")} text={t("coin_waiting_text")} />}
         <p class="quiet" role="status">{rows.length ? t("coin_found", { n: rows.length }) : t("coin_none")}</p>
         {rows.length > 0 && <ul class="rows">{rows.slice(0, kept.shown).map((r) => (
-          <li key={r.coin}><a class="row coin-row" href={(r.spot && kept.where !== "futures" ? "#/spot/" : "#/coin/") + r.coin}>
+          <li key={r.coin}><a class="row coin-row" href={(check ? "#/check/" : r.spot && kept.where !== "futures" ? "#/spot/" : "#/coin/") + r.coin}>
             <i class="round" style={badge(r.coin)} aria-hidden="true">{r.coin.slice(0, 5)}</i>
             <span><b>{r.coin}</b><small>{r.name}{r.name && ". "}{[r.futures && t("futures"), r.spot && t("spot")].filter(Boolean).join(", ")}</small>
               {r.spot && <small>{t(r.watched ? "coin_traded" : "coin_thin", { usd: compact(r.day_usd) })}</small>}<Ends of={r.ends} /></span>

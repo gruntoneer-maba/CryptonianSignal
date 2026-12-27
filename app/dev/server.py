@@ -18,8 +18,8 @@ from pathlib import Path
 APP = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(APP.parent))
 
-from cryptonian import account, app, phone  # noqa: E402
-from cryptonian.bars import DAY, HOUR  # noqa: E402
+from cryptonian import account, app, buycheck, phone, score  # noqa: E402
+from cryptonian.bars import DAY, HOUR, Bar  # noqa: E402
 from cryptonian.desk import Desk  # noqa: E402
 from cryptonian.store import Store  # noqa: E402
 
@@ -53,6 +53,10 @@ def fill() -> None:
     desk.put("spot.costs", {c: {"ts": now, "share": 0.0004 * 2 ** i} for i, (c, _) in enumerate(names[:-1])})
     for ago, coin, up in ((9 * DAY, "WIF", 0.064), (2 * HOUR, "ONDO", 0.052), (120, "PEPE", 0.071)):
         desk.save_spike(coin, now - ago, {"price": 1.07, "before": 1.07 / (1 + up), "rise": up, "usd": 240_000, "day_usd": 5e6, "times": 14.2, "cost": 0.003, "at": now - ago, "after_gap": False})
+    score.FROM = now - 8 * DAY          # so that the scorecard has something to show
+    for ago, coin, up, hour, day in ((7 * DAY, "AERO", 0.081, 1.12, 0.97), (6 * DAY, "RSR", 0.055, 0.96, 0.91), (5 * DAY, "SOL", 0.052, None, None), (20 * HOUR, "TINY", 0.12, 0.88, None)):
+        i = desk.save_spike(coin, now - ago, {"price": 1.0, "before": 1 / (1 + up), "rise": up, "usd": 90_000, "day_usd": 2e6, "times": 11.0, "cost": 0.004, "at": now - ago, "after_gap": False})
+        desk.score_spike(i, {"buy": 1.0, **({"hour": hour} if hour else {}), **({"day": day} if day else {})})
     desk.put("fast", {"since": now - 2 * DAY, "last": now, "gaps": [[now - 5 * HOUR, 140]], "coins": 8})
     start = now - 6 * DAY
     desk.put("ideas.paper", {c: {"group": g, "at": start, "start": 1.0, "btc": 100.0, "price": 1 + (i * 7 % 9 - 4) / 25, "book": 0.001 * (i + 1), "ts": now - 600}
@@ -136,6 +140,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def on_refreshAccount(self, a):
         return {"code": account.update(Store(RECORDING), Desk(DESK), lambda path: "signed:" + path, int(time.time()), self.bank)}
 
+    def on_checkCoin(self, a):
+        """An imaginary order book and month. TINY has hardly any buyers and has already risen a lot."""
+        coin, now, hour = a["coin"], int(time.time()), int(time.time()) // HOUR * HOUR
+        price = next(c[2] for c in Desk(DESK).get("spot.all")["coins"] if c[0] == coin)
+        quiet = coin == "TINY" or coin.startswith("Q")
+        gap, size = (0.012, 90) if quiet else (0.0006, 9_000)
+        book = [[(price * (1 + side * gap * (0.5 + i / 3)), size / price) for i in range(25)] for side in (-1, 1)]
+        bars = [Bar(hour - (720 - i) * HOUR, p, p * 1.021, p * 0.982, p, 2_000 / p if quiet else 90_000 / p) for i in range(720) for p in (price * (1.1 - (0.5 if quiet else 0.12) * abs(i - 300) / 420 if i < 700 else 0.93),)]
+        desk = Desk(DESK)
+        desk.put("check", {"coin": coin, "ts": now, "price": price, "bids": book[0], "asks": book[1], "past": buycheck.past(bars, price, now)})
+        time.sleep(0.5)
+        return {"code": ""}
+
     def on_disconnectAccount(self, a):
         DEVICE["coinbaseKey"] = False
         account.disconnect(DESK)
@@ -147,6 +164,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def on_saveFile(self, a):
         FILE.update(a)
         return {"saved": True}
+
+    def on_weeklyOn(self, a):
+        DEVICE["weekly"] = {"name": "Documents", "last": int(time.time() * 1000)}
+        return {"chosen": True, "code": ""}
+
+    def on_weeklyNow(self, a):
+        """The second backup finds the folder gone."""
+        DEVICE["weekly"]["problem"] = "BACKUP_FOLDER_LOST"
+        return {"code": "BACKUP_FOLDER_LOST"}
+
+    def on_weeklyOff(self, a):
+        DEVICE["weekly"] = None
+        return {}
 
     def on_openFile(self, a):
         return {"data": FILE["data"]} if FILE else {}

@@ -95,6 +95,7 @@ export function Spikes() {
               <i class="round" style={badge(s.coin)} aria-hidden="true">{s.coin.slice(0, 5)}</i>
               <span><b>{s.coin}</b><small>{moment(s.ts)}, {t("times_usual", { x: plain(s.times, 0) })}</small></span><span><Change x={s.rise} /></span>
             </a></li>))}</ul>}
+          <ul class="rows"><li><a class="row" href="#/scorecard"><span><b>{t("scorecard")}</b><small>{t("score_what")}</small></span><span aria-hidden="true">›</span></a></li></ul>
         </Section>
 
         {d.risen.length > 0 && <Section title={t("risen")}>
@@ -156,7 +157,8 @@ export function SpotCoin({ coin, spike }: { coin: string; spike: string | null }
           {c?.limit_only && <Fact name={t("spot_limit_only")}>{t("yes")}</Fact>}
         </Facts>
         <div class="buttons">
-          {!d.read_only && <Button kind="main" onClick={() => setBuying(true)}>{t("bought")}</Button>}
+          <a class="button main" href={"#/check/" + coin}>{t("check")}</a>
+          {!d.read_only && <Button onClick={() => setBuying(true)}>{t("bought")}</Button>}
           <Button onClick={() => native.browse({ url: `https://www.coinbase.com/advanced-trade/spot/${coin}-${pair}` })}>{t("open_coinbase")}</Button>
           {d.futures && <a class="button" href={"#/coin/" + coin}>{t("coin_future")}</a>}
           {!d.budget && <Button onClick={() => go("spikes")}>{t("spot_budget_set")}</Button>}

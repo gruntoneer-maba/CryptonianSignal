@@ -13,13 +13,16 @@ import { Calculator } from "./screens/Calculator";
 import { Idea, Ideas } from "./screens/Ideas";
 import { About, Help, More, Welcome } from "./screens/Info";
 import { Entry, Journal, Trade } from "./screens/Journal";
+import { Check } from "./screens/Check";
 import { Coin, Market } from "./screens/Market";
 import { Performance } from "./screens/Performance";
+import { Scorecard } from "./screens/Scorecard";
 import { Search } from "./screens/Search";
 import { Settings } from "./screens/Settings";
 import { Signal } from "./screens/Signal";
 import { Signals } from "./screens/Signals";
 import { SpotCoin, SpotMarket, Spikes } from "./screens/Spot";
+import { Stops } from "./screens/Stops";
 import { Strategies } from "./screens/Strategies";
 import { Today } from "./screens/Today";
 import { Mark } from "./board/core";
@@ -35,8 +38,8 @@ const ICONS: Record<string, string> = {
 const Icon = ({ name }: { name: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[name]} stroke-width={name === "more" ? 3 : undefined} /></svg>;
 
 const TABS = ["today", "signals", "market", "journal"], EXTRA = ["calculator", "strategies", "performance", "settings", "help"];
-const UNDER: Record<string, string> = { signal: "signals", coin: "market", spot: "market", spikes: "market", ideas: "market", idea: "market", search: "market", trade: "journal", entry: "journal", about: "help", account: "settings" };
-const STAYS_REAL = ["spot", "spikes", "ideas", "idea", "search"];      // also in made-up mode
+const UNDER: Record<string, string> = { signal: "signals", coin: "market", spot: "market", spikes: "market", ideas: "market", idea: "market", search: "market", check: "market", trade: "journal", entry: "journal", about: "help", account: "settings", stops: "settings", scorecard: "market" };
+const STAYS_REAL = ["spot", "spikes", "ideas", "idea", "search", "check", "stops", "scorecard"];      // also in made-up mode
 const SEARCHED = ["signals", "market", "coin", "spot", "spikes", "ideas", "idea"];   // these have the search button
 
 function route() {
@@ -55,7 +58,9 @@ function screen(r: ReturnType<typeof route>): [title: string, body: ComponentChi
     case "ideas": return [t("market"), <Ideas />];
     case "idea": return [r.id, <Idea coin={r.id} />];
     case "search": return [t("search"), <Search from={r.query.get("in")} />];
+    case "check": return r.id ? [t("check_title", { coin: r.id }), <Check coin={r.id} />] : [t("check"), <Search from="spot" check />];
     case "spikes": return [t("spikes"), <Spikes />];
+    case "scorecard": return [t("scorecard"), <Scorecard />];
     case "calculator": return [t("calculator"), <Calculator />];
     case "strategies": return [t("strategies"), <Strategies />];
     case "journal": return [t("journal"), <Journal />];
@@ -64,6 +69,7 @@ function screen(r: ReturnType<typeof route>): [title: string, body: ComponentChi
     case "performance": return [t("performance"), <Performance />];
     case "settings": return [t("settings"), <Settings />];
     case "account": return [t("account"), <Account />];
+    case "stops": return [t("stops"), <Stops />];
     case "help": return [t("help"), <Help open={r.id} />];
     case "about": return [t("about"), <About />];
     case "more": return [t("more"), <More />];
@@ -116,7 +122,7 @@ function App() {
   if (!me.values.welcomed) return <Mine.Provider value={me}><Welcome /></Mine.Provider>;
   const [title, body] = screen(r), top = TABS.includes(r.name) || r.name === "more" || r.name === "ideas" || (r.name === "spot" && !r.id);
   const here = UNDER[r.name] ?? r.name;
-  const side = r.name === "spot" || r.name === "spikes" || r.id === "spot" ? "spot" : r.name === "ideas" || r.name === "idea" ? "all" : "futures";
+  const side = r.name === "spot" || r.name === "spikes" || r.name === "scorecard" || r.id === "spot" ? "spot" : r.name === "ideas" || r.name === "idea" ? "all" : "futures";
   const link = (k: string, kind: string) => {
     const on = here === k || (k === "more" && !TABS.includes(here));
     return <a key={k} class={kind} href={"#/" + k} aria-current={on ? "page" : undefined}><Icon name={k} />{t(k as Key)}</a>;
