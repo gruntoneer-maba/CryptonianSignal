@@ -35,6 +35,17 @@ or a probability. A stamp at the top says "Paper only", or "Simulation" when the
 off screen, when the phone asks for less motion, with the switch in Settings, or by itself on a phone that draws fewer
 than 25 pictures a second.
 
+## Signals, risk and the two markets
+
+The Signals page has a tab for futures and one for spot. A future can be long or short with borrowed money. A coin can only be bought
+and sold. The spot tab is empty by rule until a way of trading spot has passed a test: spikes and ideas are kept out of it.
+The risk is added up across both, with one figure for all coins falling 10% at once. It uses the coins that Coinbase reports, or those in the journal
+if they are worth more.
+
+Every card on these tabs and on the first screen that has a page behind it shows a › and opens that page wherever it is tapped. The magnifying
+glass finds a coin among all dollar pairs and the 24 futures. The hourly list keeps every pair for that, also those too thin to be watched. Their
+pages say so. There is no order by the day's rise, because that invites chasing.
+
 ## Alerts
 
 | Alert | When |

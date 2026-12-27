@@ -20,6 +20,13 @@ export const en = {
   set_account: "Enter your account size", positions_title: "Open paper trades", since: "since {time}", alerts_title: "Latest alerts",
   data_stale: "The data is old", data_stale_text: "Nothing was recorded for more than 45 minutes. Check that recording is on and that the phone is online.", data_none: "Nothing recorded yet",
   data_none_text: "Turn on recording in Settings.", open_settings: "Open settings", closure: "Coinbase closes for an hour on {time}",
+  signals: "Signals", why_NO_SPOT_STRATEGY: "No way of trading spot coins has passed a test yet, so there is nothing to follow.", spot_not_here: "These are not listed here, because neither is a tested signal:",
+  tells_title: "What a signal tells you", tells_f_1: "Long, short or exit, with the entry zone, the stop and when it expires.", tells_f_2: "How many contracts fit your limits, the leverage and margin that follow, and where you would be liquidated.",
+  tells_f_3: "All costs with the expected funding, and what you lose in euros if the stop is hit.", tells_f_4: "The reason, the strongest argument against it, and past results with their number of trades.", tells_s_1: "Buy or exit. A coin can't be shorted here, and nothing is borrowed, so there is no liquidation.",
+  tells_s_2: "How many dollars your budget and your risk limit allow.", tells_s_3: "Both fees, the cost of the order book, and how far the price must rise before you break even.", tells_s_4: "The stop, when to sell, the strongest argument against it, and past results with their number of trades.",
+  signals_sent: "Earlier signals", risk_both: "Your risk, futures and spot together", risk_both_text: "Coins tend to fall together. Holding coins while you are long in futures is largely the same bet, made twice.",
+  risk_part: "{what}, open trades: {n}", risk_coins: "Money in spot coins", risk_coins_note: "From Coinbase or your journal, whichever is more. Coins without a stop are not in the loss above.",
+  risk_fall: "If all coins move down {x}", risk_fall_note: "Futures and spot together, before any stop is hit.",
   limit_DAILY_LOSS_LIMIT: "Daily loss limit reached. No new trades until {time}.", limit_WEEKLY_LOSS_LIMIT: "Weekly loss limit reached. No new trades until {time}.",
   limit_DRAWDOWN_HALT: "Your account fell 10% from its best level. Stop trading and review every trade in the journal.",
   limit_REVIEWED: "Review done. New trades are possible from {time}.", review_done: "I have reviewed my trades", review_question: "Have you read through every losing trade? Trading opens again 24 hours after you confirm.",
@@ -166,6 +173,13 @@ export const en = {
   terms: "Not financial advice. Futures can lose more than you expect, and quickly. Small coins can fall to nothing. The app never places orders. It accepts only a Coinbase key that can do nothing but view.",
   libraries_text: "Python (PSF licence), Chaquopy (MIT), Capacitor (MIT), AndroidX (Apache 2.0), Preact (MIT), Atkinson Hyperlegible Next and JetBrains Mono (SIL OFL 1.1), certifi (MPL 2.0), OpenSSL (Apache 2.0), SQLite (public domain), websockets (BSD 3-Clause), tzdata (Apache 2.0).",
   // help
+  // Finding a coin
+  search: "Find a coin", coin_search: "Name or short name", coin_search_note: "For example BTC, or bitcoin", coin_where: "Where it trades", coin_all: "All", coin_sort: "Order", sort_traded: "Most traded", sort_name: "A to Z",
+  coin_found: "Coins: {n}", coin_none: "No coin has this name at Coinbase, or it can't be bought with dollars there.", coin_more: "Show {n} more", coin_traded: "{usd} traded a day", coin_thin: "Thinly traded: {usd} a day",
+  coin_waiting: "The list of spot coins isn't here yet", coin_waiting_text: "It comes with the next recording round, within ten minutes. The futures are below.",
+  coin_text: "Every coin that trades in dollars on Coinbase, and the 24 futures. Stablecoins and wrapped coins are left out. Being on this list is no reason to buy.",
+  coin_future: "Futures contract", thin_title: "Thinly traded, not watched", thin_text: "Only {usd} was traded in a day. The app watches coins from {least}. You may not find a buyer at a fair price when you want to sell, and no spike alert will come.",
+  at_least: "at least {x}", spot_all_coins: "Spot coins and their costs",
   help_search: "Search the manual", help_none: "Nothing found. Try another word.",
   // welcome
   welcome_1: "It mostly says stand aside", welcome_1_text: "No strategy has passed its test on real prices. Until one does, the app gives no trade signals. Spike alerts are news, and the Ideas page holds untested opinions. Neither tells you to buy.",

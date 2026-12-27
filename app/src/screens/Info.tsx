@@ -1,8 +1,8 @@
 /** More, Help, About and the first run. */
-import { useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { ask, native } from "../engine";
 import { language, t, type Key } from "../i18n";
-import { MANUAL } from "../i18n/manual";
+import { MANUAL, SECTIONS } from "../i18n/manual";
 import { useMe } from "../me";
 import { Button, changed, Field, Notice } from "../ui";
 import { plainText } from "./plain";
@@ -11,16 +11,18 @@ import { set } from "./Settings";
 const REPOSITORY = "https://github.com/gruntoneer-maba/cryptoniansignal";
 
 export function More() {
-  return <ul class="rows">{(["spikes", "strategies", "performance", "account", "settings", "help", "about"] as Key[]).map((k) => <li key={k}><a class="row" href={"#/" + k}><b>{t(k)}</b><span aria-hidden="true">›</span></a></li>)}</ul>;
+  return <ul class="rows">{(["search", "calculator", "spikes", "strategies", "performance", "account", "settings", "help", "about"] as Key[]).map((k) => <li key={k}><a class="row" href={"#/" + k}><b>{t(k)}</b><span aria-hidden="true">›</span></a></li>)}</ul>;
 }
 
-export function Help() {
+export function Help({ open }: { open: string }) {
+  const asked = SECTIONS[open], wanted = useRef<HTMLDetailsElement>(null);
+  useEffect(() => { wanted.current?.scrollIntoView({ block: "start" }); }, []);
   const [query, setQuery] = useState("");
   const words = plainText(query).split(/\s+/).filter(Boolean);
-  const found = MANUAL[language()].filter(([title, text]) => words.every((w) => plainText(title + " " + text).includes(w)));
+  const sections = MANUAL[language()], found = sections.filter(([title, text]) => words.every((w) => plainText(title + " " + text).includes(w)));
   return <>
     <Field label={t("help_search")} type="search" value={query} onInput={setQuery} />
-    {found.map(([title, text]) => <details key={title} open={words.length > 0}><summary>{title}</summary><div>{text.split("\n").map((p) => <p key={p}>{p}</p>)}</div></details>)}
+    {found.map(([title, text]) => <details key={title} ref={title === sections[asked ?? -1]?.[0] ? wanted : undefined} open={words.length > 0 || title === sections[asked ?? -1]?.[0]}><summary>{title}</summary><div>{text.split("\n").map((p) => <p key={p}>{p}</p>)}</div></details>)}
     {!found.length && <p>{t("help_none")}</p>}
     <Button onClick={async () => { await set("welcomed", false); }}>{t("intro_again")}</Button>
   </>;

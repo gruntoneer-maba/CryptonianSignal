@@ -3,6 +3,7 @@ import type { ComponentChildren } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { ask, native } from "./engine";
 import { problem, t, type Key } from "./i18n";
+import { Opens } from "./opens";
 
 // Moving between screens. The address holds the screen, so Android's back button works.
 export const go = (to: string) => { location.hash = "#/" + to; };
@@ -53,8 +54,8 @@ export function Section({ title, aside, children }: { title: string; aside?: Com
 
 /** A list of names and values. */
 export const Facts = ({ children }: { children: ComponentChildren }) => <dl class="facts">{children}</dl>;
-export function Fact({ name, children, note, strong }: { name: string; children: ComponentChildren; note?: string | undefined; strong?: boolean }) {
-  return <div class={strong ? "strong" : undefined}><dt>{name}{note && <small>{note}</small>}</dt><dd>{children}</dd></div>;
+export function Fact({ name, children, note, strong, to }: { name: string; to?: string | undefined; children: ComponentChildren; note?: string | undefined; strong?: boolean }) {
+  return <div class={(strong ? "strong" : "") + (to ? " opens" : "") || undefined}><dt>{to ? <Opens to={to}>{name}</Opens> : name}{note && <small>{note}</small>}</dt><dd>{children}</dd></div>;
 }
 
 type Kind = "plain" | "warn" | "bad" | "good";

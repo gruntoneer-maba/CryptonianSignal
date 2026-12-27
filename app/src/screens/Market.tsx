@@ -56,6 +56,7 @@ export function Coin({ coin }: { coin: string }) {
         {d.funding.length > 1 && <Section title={t("funding_hour")}><Lines series={[{ name: t("funding"), colour: "var(--long)", points: d.funding }]} format={(x) => percent(x, 4)} zero={t("positive_pays")} label={t("funding_hour")} /></Section>}
         {d.open_interest.length > 1 && <Section title={t("open_interest")}><Lines series={[{ name: t("open_interest"), colour: "var(--long)", points: d.open_interest }]} format={(x) => plain(x, 0)} label={`${t("open_interest")}, ${coin}`} /></Section>}
         {d.basis.length > 1 && <Section title={t("basis")}><Lines series={[{ name: t("basis"), colour: "var(--long)", points: d.basis }]} format={(x) => percent(x, 3)} zero={t("basis")} label={t("basis")} /></Section>}
+        {d.spot && <div class="buttons"><a class="button" href={"#/spot/" + coin}>{t("idea_spot")}</a></div>}
         {d.label !== "MADE_UP" && <p class="quiet">{t("history_growing")}</p>}
       </>;
     }}</Loaded>

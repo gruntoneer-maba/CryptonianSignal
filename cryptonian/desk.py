@@ -147,6 +147,10 @@ class Desk(Store):
         r = self.db.execute("SELECT signal FROM signals WHERE key=?", (key,)).fetchone()
         return json.loads(r[0]) if r else None
 
+    def past_signals(self, count: int) -> List[Dict[str, Any]]:
+        """The newest signals as they were first shown."""
+        return [json.loads(r["signal"]) for r in self.db.execute("SELECT signal FROM signals ORDER BY ts DESC, key LIMIT ?", (count,))]
+
     def raise_alert(self, key: str, ts: int, title: str, body: str, email: bool = True) -> bool:
         """The key makes an alert unique, so opening the app or a restart can't repeat it."""
         with self.db:

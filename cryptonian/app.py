@@ -31,11 +31,12 @@ from .strategies import GRIDS
 from .universe import QUOTE_DAYS
 
 FRAME = 4 * HOUR
+FALL = 0.10                       # coins tend to fall together, so this is asked of futures and spot at once
 PAPER_NEEDS = {"days": 56, "signals": 30}
 IDEAS = ("A-trend", "B-breakout", "C-pullback", "D-crowded", "E-basis", "F-squeeze")
 
 
-NO_MARKET = ("settings", "change", "backup", "restore", "forget", "own_account", "journal_note", "spot_market", "ideas", "spikes", "practise")  # these must answer at once
+NO_MARKET = ("settings", "change", "backup", "restore", "forget", "own_account", "journal_note", "spot_market", "search", "ideas", "spikes", "practise")  # these must answer at once
 SPOT_TRADE = ("spot_plan", "spot_buy")   # and these soon
 
 
@@ -85,7 +86,15 @@ def exposure(s: Scene, desk: Desk, money: str) -> Dict[str, Any]:
     equity, held = account(s, desk, money), d.open_risks(entries(s, desk), _margins(s), money)
     limits = desk.limits(s.clock)
     risk, notional = sum(o.risk for o in held), sum(o.notional for o in held)
-    return {"money": money, "equity_eur": equity / s.eurusd if equity and s.eurusd else None, "open": len(held),
+    mine = [e for e in d.open_trades(entries(s, desk)) if e["money"] == money]
+    coins, future = [e for e in mine if d.is_spot(e)], [e for e in mine if not d.is_spot(e)]
+    in_spot = sum(d.cost_of(e) for e in coins) / s.eurusd if s.eurusd else None
+    known = own.spot_eur(desk.get("account") or {}, s.eurusd) if money == "real" and s.label == REAL else None
+    if known and in_spot is not None:            # what Coinbase reports holds the coins from the journal too, so the larger figure is the whole
+        in_spot = max(in_spot, sum(c["value"] or 0.0 for c in known["coins"]))
+    long = sum(e["direction"] * d.cost_of(e) for e in future if e["coin"] != "PAXG") / s.eurusd if s.eurusd else None
+    parts = {k: {"open": len(rows), "risk_eur": sum(map(d.risk_of, rows)) / s.eurusd if s.eurusd else None} for k, rows in (("futures", future), ("spot", coins))}
+    return {"money": money, "parts": parts, "coins_eur": in_spot, "fall_eur": FALL * (long + in_spot) if s.eurusd else None, "fall": FALL, "equity_eur": equity / s.eurusd if equity and s.eurusd else None, "open": len(held),
             "risk_eur": risk / s.eurusd if s.eurusd else None, "risk_share": risk / equity if equity else None,
             "risk_limit": limits.risk_per_trade, "leverage": notional / equity if equity else None, "leverage_limit": limits.max_leverage}
 
@@ -183,6 +192,21 @@ def today(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str
             "alerts": desk.recent_alerts(10) if s.label == REAL else []}
 
 
+def signals(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    """Both kinds of signal, apart: a future can be long or short with borrowed money, a coin can only be bought and sold.
+
+    No spot strategy has passed a test, so that side is empty by rule. Spikes and ideas are not signals and don't belong here.
+    """
+    now = today(s, desk, recording, a)
+    steps = [{"name": r["name"], "status": r["status"], "steps": _steps(r, now["days"])} for r in strategies(s, desk, recording, a)["rows"]]
+    sent = desk.past_signals(20) if s.label == REAL else []
+    current = {x["key"] for x in now["signals"]}
+    return {"label": s.label, "accounts": now["accounts"],
+            "futures": {"stand_aside": now["stand_aside"], "signals": now["signals"], "sent": [x for x in sent if x["key"] not in current], "next_check": now["next_check"],
+                        "days": now["days"], "days_needed": now["days_needed"], "steps": steps},
+            "spot": {"stand_aside": "NO_SPOT_STRATEGY", "signals": []}}
+
+
 def _paper_positions(s: Scene) -> List[Dict[str, Any]]:
     return [{"strategy": name, "coin": m.spec.underlying, "direction": p.direction, "contracts": p.contracts, "entry": p.entry, "stop": p.stop,
              "target": p.target, "opened": p.opened, "price": m.bars[-1].close,
@@ -276,6 +300,7 @@ def coin(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str,
     row = next((r for r in market(s, desk, recording, a)["rows"] if r["coin"] == name), None)
     since = s.clock - 14 * DAY
     out: Dict[str, Any] = {"label": s.label, "coin": name, "row": row, "size": CONTRACTS[name].size, "tick": CONTRACTS[name].tick,
+                           "spot": name in spot.every(desk),
                            "candles": [list(b) for b in _bars(s, name, 20)],
                            "funding": [[t, r] for t, r in sorted(s.funding.get(name, {}).items()) if t >= since],
                            "open_interest": [], "basis": [], "margin": None, "problems": []}
@@ -472,10 +497,10 @@ def own_account(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Di
     known, fx = desk.get("account"), desk.get("eurusd")
     if not known:
         return {"known": None}
-    rate = fx["rate"] if fx else None
+    rate, pairs = fx["rate"] if fx else None, spot.every(desk)
     whole = known.get("ts") and "futures" not in known["missing"]      # without the futures account the total would be too low
     equity, spot_ = own.equity_eur(known.get("cash"), known.get("futures"), rate) if whole else None, own.spot_eur(known, rate)
-    return {"known": known, "eurusd": rate, "spot": spot_, "ends": spot.ends(desk), "equity_eur": equity, "size_eur": own.size_eur(equity, spot_),
+    return {"known": known, "eurusd": rate, "spot": spot_, "pairs": [c["coin"] for c in (spot_ or {"coins": []})["coins"] if c["coin"] in pairs], "ends": spot.ends(desk), "equity_eur": equity, "size_eur": own.size_eur(equity, spot_),
             "total_eur": None if equity is None or spot_ is None else equity + sum(c["value"] or 0.0 for c in spot_["coins"]),
             "setting_eur": desk.settings(s.clock)["equity_eur"], "from_coinbase": sum(1 for e in desk.entries() if e.get("coinbase"))}
 
@@ -490,6 +515,19 @@ def spot_market(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Di
         rows.append(dict(c, ends=last.get(c["coin"]), book=book, even=None if book is None else break_even(book, fee["share"]), sold_in=spot.sold_in(desk, c["coin"]),
                          dear=book is not None and book > spot.DEAR, unknown=book is None))
     return {"label": REAL, "ts": known and known["ts"], "rows": rows, "fee": fee, "size": spot.TRIAL_USD, "least_day_usd": RULES.least_day_usd}
+
+
+def search(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    """Every coin that has a page: all dollar pairs, however quiet, and the futures."""
+    known, last = spot.every(desk), spot.ends(desk)
+    watched = {c["coin"] for c in (desk.get("spot.list") or {"coins": []})["coins"]}
+    rows = [{**{k: c[k] for k in ("coin", "name", "price", "change", "day_usd")}, "futures": coin in CONTRACTS, "spot": True, "watched": coin in watched, "ends": last.get(coin)}
+            for coin, c in known.items()]
+    for coin, contract in CONTRACTS.items():
+        if coin not in known:
+            x = recording.db.execute("SELECT last FROM snapshots WHERE product_id=? ORDER BY ts DESC LIMIT 1", (contract.product_id,)).fetchone()
+            rows.append({"coin": coin, "name": "", "price": x[0] if x else None, "change": None, "day_usd": None, "futures": True, "spot": False, "watched": False, "ends": None})
+    return {"label": REAL, "ts": (desk.get("spot.all") or {}).get("ts"), "rows": rows}
 
 
 def spikes(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
@@ -521,7 +559,8 @@ def practise(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[
 def spot_plan(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
     """What a purchase of this coin would risk and cost, before the owner writes it down."""
     name = a.get("coin")
-    c = next((x for x in (desk.get("spot.list") or {"coins": []})["coins"] if x["coin"] == name), None)
+    listed = next((x for x in (desk.get("spot.list") or {"coins": []})["coins"] if x["coin"] == name), None)
+    c = listed or spot.every(desk).get(name)
     seen = next((x for x in desk.spikes(s.clock - 30 * DAY, 500) if x["coin"] == name and a.get("spike") in (None, x["id"])), None)
     if not c and not seen:
         raise Refused("NO_SUCH_COIN")
@@ -529,7 +568,7 @@ def spot_plan(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict
     book = seen["cost"] if seen and seen["cost"] is not None else (desk.get("spot.costs", {}).get(name) or {}).get("share")
     exits = {k: dict(v._asdict(), loss=-after_costs(first_stop(1.0, v) - 1, book or 0.0, fee["share"]), most={m: spot.most(desk, s.clock, m, book or 0.0, k) for m in ("paper", "real")})
              for k, v in EXITS.items()}
-    return {"coin": name, "ends": spot.ends(desk).get(name), "row": c, "spike": seen, "book": book, "even": break_even(book or 0.0, fee["share"]), "fee": fee, "sold_in": spot.sold_in(desk, name), "exits": exits,
+    return {"coin": name, "watched": listed is not None, "least_day_usd": RULES.least_day_usd, "futures": name in CONTRACTS, "ends": spot.ends(desk).get(name), "row": c, "spike": seen, "book": book, "even": break_even(book or 0.0, fee["share"]), "fee": fee, "sold_in": spot.sold_in(desk, name), "exits": exits,
             "exit": settings["spike_exit"], "budget": settings["spot_budget_usd"], "halt": {m: guard(s, desk, m)[0] for m in ("paper", "real")}, "read_only": s.journal is not None}
 
 
@@ -587,8 +626,8 @@ def forget(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[st
 
 
 VIEWS: Dict[str, Callable[[Scene, Desk, Store, Dict[str, Any]], Dict[str, Any]]] = {f.__name__: f for f in (
-    today, board, signal, market, coin, calculate, strategies, performance, journal, journal_add, journal_stop, journal_note, journal_close,
-    journal_delete, own_account, spot_market, ideas, spikes, practise, spot_plan, spot_buy,
+    today, board, signals, signal, market, coin, calculate, strategies, performance, journal, journal_add, journal_stop, journal_note, journal_close,
+    journal_delete, own_account, spot_market, search, ideas, spikes, practise, spot_plan, spot_buy,
     reviewed, settings, change, backup, restore, forget)}
 
 
