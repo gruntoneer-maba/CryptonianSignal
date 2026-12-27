@@ -180,7 +180,7 @@ class Desk(Store):
     def dump(self) -> Dict[str, Any]:
         """Settings and journal. Market data, the keys and what Coinbase says about the account stay out."""
         kv = {r["key"]: json.loads(r["value"]) for r in self.db.execute("SELECT * FROM kv WHERE key LIKE 'set.%' OR key LIKE 'wait.%'")}
-        return {"schema": 1, "kv": kv, "journal": self.entries()}
+        return {"schema": 1, "kv": kv, "journal": self.entries(), "stops": self.get("stops", {})}
 
     def load_dump(self, d: Dict[str, Any], now: int) -> None:
         """Replace settings and journal. Risk limits looser than today's still wait a day."""
@@ -189,11 +189,23 @@ class Desk(Store):
         kv, journal = d["kv"], d["journal"]
         for e in journal:
             _check_entry(e)
+        stops = d.get("stops")               # older backups have none
+        try:
+            for coin, s in (stops or {}).items():
+                for k in ("price", "set", "seen"):
+                    _number(s, k)
+                if s.get("wait"):
+                    _number(s["wait"], "at")
+                    s["wait"]["price"] is None or _number(s["wait"], "price")
+        except Refused as e:
+            raise Refused("NOT_A_BACKUP") from e
         changes = [(k[4:], v) for k, v in kv.items() if k.startswith("set.") and k[4:] in (*RISK_DEFAULTS, *PLAIN_DEFAULTS)]
         with self.db:
             self.db.execute("DELETE FROM journal")
             self.db.executemany("INSERT INTO journal(id, entry) VALUES(?,?)",
                                 [(e["id"], json.dumps({k: v for k, v in e.items() if k != "id"})) for e in journal])
+        if stops is not None:
+            self.put("stops", stops)
         for k, v in changes:
             if v is not None:
                 self.change(k, v, now)

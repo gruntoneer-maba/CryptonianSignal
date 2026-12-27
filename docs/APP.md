@@ -62,6 +62,8 @@ it takes limit orders only. These lines are judgement, not test results, and the
 | Your limits | A daily, weekly or 10% loss limit is reached |
 | Your open trade | Funding is expensive, margin went up, or the weekly closure is near |
 | Spike | A spot coin jumps, see below. News, not a signal |
+| Stop of a coin you own | A coin in the connected Coinbase account traded at or below the price you chose. Checked every ten minutes, and live while the spike alerts are on |
+| No stop alert | A new coin worth more than €1 appears in that account. Asked once |
 | Your spot coin | The price reaches your target or stop, turns back from its high, or the hour is over |
 | Recording stalled | Nothing saved for 45 minutes |
 

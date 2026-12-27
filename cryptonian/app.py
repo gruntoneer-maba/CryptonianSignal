@@ -14,6 +14,7 @@ from . import buycheck
 from . import desk as d
 from . import ideas as thoughts
 from . import spot
+from . import stops as own_stops
 from .backtest import Signal
 from .bars import DAY, HOUR, Bar, resample
 from .contracts import CONTRACTS
@@ -37,7 +38,7 @@ PAPER_NEEDS = {"days": 56, "signals": 30}
 IDEAS = ("A-trend", "B-breakout", "C-pullback", "D-crowded", "E-basis", "F-squeeze")
 
 
-NO_MARKET = ("settings", "change", "backup", "restore", "forget", "own_account", "journal_note", "spot_market", "search", "ideas", "spikes", "practise")  # these must answer at once
+NO_MARKET = ("settings", "change", "backup", "restore", "forget", "own_account", "journal_note", "spot_market", "search", "stops", "stop_set", "ideas", "spikes", "practise")  # these must answer at once
 SPOT_TRADE = ("spot_plan", "spot_buy", "buy_check")   # and these soon
 
 
@@ -501,9 +502,18 @@ def own_account(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Di
     rate, pairs = fx["rate"] if fx else None, spot.every(desk)
     whole = known.get("ts") and "futures" not in known["missing"]      # without the futures account the total would be too low
     equity, spot_ = own.equity_eur(known.get("cash"), known.get("futures"), rate) if whole else None, own.spot_eur(known, rate)
-    return {"known": known, "eurusd": rate, "spot": spot_, "pairs": [c["coin"] for c in (spot_ or {"coins": []})["coins"] if c["coin"] in pairs], "ends": spot.ends(desk), "equity_eur": equity, "size_eur": own.size_eur(equity, spot_),
+    return {"known": known, "eurusd": rate, "spot": spot_, "bare": own_stops.without(desk, s.clock), "stops": own_stops.known(desk, s.clock), "pairs": [c["coin"] for c in (spot_ or {"coins": []})["coins"] if c["coin"] in pairs], "ends": spot.ends(desk), "equity_eur": equity, "size_eur": own.size_eur(equity, spot_),
             "total_eur": None if equity is None or spot_ is None else equity + sum(c["value"] or 0.0 for c in spot_["coins"]),
             "setting_eur": desk.settings(s.clock)["equity_eur"], "from_coinbase": sum(1 for e in desk.entries() if e.get("coinbase"))}
+
+
+def stops(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    """The coins in the owner's account, each with its stop alert or without one."""
+    return own_stops.view(desk, s.clock, desk.settings(s.clock)["spikes"])
+
+
+def stop_set(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    return own_stops.change(desk, a.get("coin", ""), a.get("price"), s.clock)
 
 
 # Coinbase spot ------------------------------------------------------------------------------------
@@ -633,7 +643,7 @@ def forget(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[st
 
 VIEWS: Dict[str, Callable[[Scene, Desk, Store, Dict[str, Any]], Dict[str, Any]]] = {f.__name__: f for f in (
     today, board, signals, signal, market, coin, calculate, strategies, performance, journal, journal_add, journal_stop, journal_note, journal_close,
-    journal_delete, own_account, spot_market, search, ideas, spikes, practise, spot_plan, spot_buy, buy_check,
+    journal_delete, own_account, stops, stop_set, spot_market, search, ideas, spikes, practise, spot_plan, spot_buy, buy_check,
     reviewed, settings, change, backup, restore, forget)}
 
 

@@ -21,6 +21,7 @@ import { Settings } from "./screens/Settings";
 import { Signal } from "./screens/Signal";
 import { Signals } from "./screens/Signals";
 import { SpotCoin, SpotMarket, Spikes } from "./screens/Spot";
+import { Stops } from "./screens/Stops";
 import { Strategies } from "./screens/Strategies";
 import { Today } from "./screens/Today";
 import { Mark } from "./board/core";
@@ -36,8 +37,8 @@ const ICONS: Record<string, string> = {
 const Icon = ({ name }: { name: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[name]} stroke-width={name === "more" ? 3 : undefined} /></svg>;
 
 const TABS = ["today", "signals", "market", "journal"], EXTRA = ["calculator", "strategies", "performance", "settings", "help"];
-const UNDER: Record<string, string> = { signal: "signals", coin: "market", spot: "market", spikes: "market", ideas: "market", idea: "market", search: "market", check: "market", trade: "journal", entry: "journal", about: "help", account: "settings" };
-const STAYS_REAL = ["spot", "spikes", "ideas", "idea", "search", "check"];      // also in made-up mode
+const UNDER: Record<string, string> = { signal: "signals", coin: "market", spot: "market", spikes: "market", ideas: "market", idea: "market", search: "market", check: "market", trade: "journal", entry: "journal", about: "help", account: "settings", stops: "settings" };
+const STAYS_REAL = ["spot", "spikes", "ideas", "idea", "search", "check", "stops"];      // also in made-up mode
 const SEARCHED = ["signals", "market", "coin", "spot", "spikes", "ideas", "idea"];   // these have the search button
 
 function route() {
@@ -66,6 +67,7 @@ function screen(r: ReturnType<typeof route>): [title: string, body: ComponentChi
     case "performance": return [t("performance"), <Performance />];
     case "settings": return [t("settings"), <Settings />];
     case "account": return [t("account"), <Account />];
+    case "stops": return [t("stops"), <Stops />];
     case "help": return [t("help"), <Help open={r.id} />];
     case "about": return [t("about"), <About />];
     case "more": return [t("more"), <More />];
