@@ -74,8 +74,12 @@ def follow(archive: Archive, store: Store, threads: int = 8, say: Say = print) -
 
     def work(coin: str) -> List[Any]:
         h, rows = History(archive, coin, END), []
-        for t in sorted({s.t for s in spikes[coin]}):
-            path = st.Path(h, t - 600, t + max(st.DELAYS) + HOUR + 900)
+        moments = sorted({s.t for s in spikes[coin]})
+        shared = 0
+        for i, t in enumerate(moments):
+            if i == 0 or t - shared > 1200:                    # spikes close together are read once
+                shared, last = t, max(m for m in moments if m - t <= 1200)
+                path = st.Path(h, t - 600, last + max(st.DELAYS) + HOUR + 900)
             for name, rule in EXITS.items():
                 for delay in st.DELAYS:
                     rows.append([t, name, delay, st.follow(h, t, rule, delay, path)])
