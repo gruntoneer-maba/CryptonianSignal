@@ -111,6 +111,22 @@ def tap(text, scrolling=False):
     shell("input tap %d %d" % (x, y))
 
 
+def menu(text, item):
+    """Open a page from the menu at the bottom, then tap an item on it. A phone that is still busy can swallow the first tap,
+    and tapping the menu again changes nothing."""
+    tap(text)
+
+    def there():
+        if any(t.lower().startswith(item.lower()) for t in screen()):
+            return True
+        at = screen().get(text)
+        if at:
+            shell("input tap %d %d" % at)
+        return False
+    wait("'%s' opens" % text, there)
+    tap(item)
+
+
 def shot(name):
     """A screenshot without market data. Made-up prices may stay."""
     raw = adb("exec-out", "screencap", "-p", binary=True)
@@ -248,8 +264,7 @@ def run(old_apk, apk):
     wait("the old version starts", shows("It mostly says stand aside"))
     shell("pm grant %s android.permission.POST_NOTIFICATIONS" % APP)
     tap("Skip")
-    tap("More")
-    tap("Settings")
+    menu("More", "Settings")
     tap("Start recording")
     wait("the old version saves all 24 contracts", lambda: passes()[1] == 24)
     shell("input keyevent HOME")
@@ -313,13 +328,8 @@ def run(old_apk, apk):
     shot("04-search")
     tap("Thinly traded")
     wait("a coin that is not watched opens, with a warning", shows("Thinly traded, not watched"))
-    tap("Check before I buy", scrolling=True)
-    wait("the check reads the order book from Coinbase and shows the costs", shows("What it costs"))
-    shot("04-check")
     shell("input keyevent BACK")
-    wait("the back button returns to the coin", shows("Thinly traded, not watched"))
-    shell("input keyevent BACK")
-    wait("and to the search", shows("Most traded"))
+    wait("the back button returns to the search", shows("Most traded"))
     shell("input keyevent BACK")
     wait("and then to the spot coins", shows("break even"))
     tap("Ideas")
@@ -351,8 +361,7 @@ def run(old_apk, apk):
     wait("a tapped alert opens the spike screen", shows("The phone was in deep sleep"))
     shot("04-practice")
 
-    tap("More")
-    tap("Settings")
+    menu("More", "Settings")
     tap("Send a test notification", scrolling=True)
     wait("a test alert arrives", lambda: "Test alert" in shell("dumpsys notification --noredact"))
     write("Your email address", "nobody@example.com")
@@ -369,8 +378,7 @@ def run(old_apk, apk):
     print("ok   the phone and this computer agree on %d signals and %d trades" % (found["signals"], found["trades"]))
     shot("05-check")
 
-    tap("More")
-    tap("Coinbase account")
+    menu("More", "Coinbase account")
     write("Or paste the key name", "nonsense")
     tap("Check and use this key", scrolling=True)
     wait("nonsense is not a key", shows("no complete Coinbase key"))
@@ -409,8 +417,7 @@ def run(old_apk, apk):
     start()
     wait("the dark screen", shows("Stand aside"))
     shot("07-dark")
-    tap("More")
-    tap("Settings")
+    menu("More", "Settings")
     tap("Save a copy of the recording", scrolling=True)
     wait("Android asks where to save", shows("recording-"))
     tap("Save")
@@ -443,8 +450,7 @@ def run(old_apk, apk):
     tap("Înapoi la datele reale")
     wait("real data stands aside", shows("Nicio strategie"))
     shot("09-romanian")
-    tap("Mai mult")
-    tap("Setări")
+    menu("Mai mult", "Setări")
     tap("Oprește înregistrarea", scrolling=True)
     wait("asks before stopping", shows("Continuă înregistrarea"))
     shot("10-stop")

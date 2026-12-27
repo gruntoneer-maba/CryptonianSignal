@@ -97,11 +97,6 @@ final class Engine {
         return code;
     }
 
-    /** Asks Coinbase for a coin's order book and past, for the page that is read before buying. Returns "" or a code. */
-    static String checkCoin(Context c, String coin) {
-        return module(c, "buycheck").callAttr("refresh", desk(c), coin).toString();
-    }
-
     static void disconnectAccount(Context c) throws GeneralSecurityException, IOException {
         Settings.setCoinbaseKey(c, "");
         module(c, "account").callAttr("disconnect", desk(c));

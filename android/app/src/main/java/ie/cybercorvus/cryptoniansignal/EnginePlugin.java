@@ -229,12 +229,6 @@ public class EnginePlugin extends Plugin {
     }
 
     @PluginMethod
-    public void checkCoin(PluginCall call) {
-        String coin = call.getString("coin", "");
-        work(call, () -> answer("code", Engine.checkCoin(getContext(), coin)));
-    }
-
-    @PluginMethod
     public void disconnectAccount(PluginCall call) {
         work(call, () -> {
             Engine.disconnectAccount(getContext());
@@ -245,7 +239,7 @@ public class EnginePlugin extends Plugin {
     @PluginMethod
     public void testAlert(PluginCall call) {
         Context words = Words.in(getContext());
-        RecorderService.alert(getContext(), "test", words.getString(R.string.test_title), words.getString(R.string.test_text), false, "");
+        RecorderService.alert(getContext(), "test", words.getString(R.string.test_title), words.getString(R.string.test_text), false);
         call.resolve();
     }
 

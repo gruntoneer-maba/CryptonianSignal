@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from typing import Any, Callable, ContextManager, Deque, Dict, Iterator, List, Optional, Tuple
 
 from . import desk as d
-from . import spot, stops
+from . import spot
 from .bars import DAY
 from .coinbase import CoinbasePublic, DataError, seconds
 from .desk import Desk
@@ -63,7 +63,6 @@ class Watcher:
         self.quiet = quiet_now(self.settings["quiet"], self.phone, int(now))
         self.practice = self.desk.get("fast.practice")
         self.trades = [e for e in d.open_trades(self.desk) if d.is_spot(e)]
-        self.stops = {c: x for c, x in stops.known(self.desk, int(now)).items() if not x["hit"] and self.settings["alert_warnings"]}
         self.coins = {c["coin"]: c for c in (self.desk.get("spot.list") or {"coins": []})["coins"] if spot.tradable(self.desk, c["coin"])}
         self.tended = now
 
@@ -74,7 +73,7 @@ class Watcher:
         practising = self.practice and self.practice.get("delay") is None
         if self.settings["spike_wifi"] and self.out.metered() or self.quiet and not self.trades and not practising:
             return []
-        return sorted(set(self.coins) | {e["coin"] for e in self.trades} | set(self.stops))
+        return sorted(set(self.coins) | {e["coin"] for e in self.trades})
 
     def tend(self) -> bool:
         """The regular chores. True if they were due."""
@@ -129,11 +128,6 @@ class Watcher:
         for e in self.trades:
             if e["coin"] == coin:
                 self.check_trade(e, price, ts)
-        s = self.stops.get(coin)
-        if s and price <= s["price"] and ts >= s["set"]:
-            del self.stops[coin]
-            if stops.hit(self.desk, coin, price, int(ts)):
-                self.tell(stops.key(coin, s), self.phone.say("stop_title", coin=coin), self.phone.say("stop", price="%.6g" % price, stop="%.6g" % s["price"]), "stops", self.quiet)
         if coin in self.coins:
             self.check_spike(coin, ts, price)
 

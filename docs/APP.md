@@ -46,14 +46,6 @@ Every card on these tabs and on the first screen that has a page behind it shows
 glass finds a coin among all dollar pairs and the 24 futures. The hourly list keeps every pair for that, also those too thin to be watched. Their
 pages say so. There is no order by the day's rise, because that invites chasing.
 
-## Check before you buy
-
-`buycheck.py` reads one coin's order book and 30 days of hourly candles when the page opens, and then answers for any amount and stop without asking again.
-It lists reasons against, in two groups. Stop: the account can't trade the coin, Coinbase will stop trading it, a loss limit is in force, buyers within 1% of the
-price want less than the amount, or the amount is above the owner's limits at that stop. Think again: selling is costly (fewer than ten times the amount wanted within
-1%, over 0.5% lost to the book, or under $250,000 traded a day), it rose 10% in a day or 25% in a week, the stop is closer than the coin's normal daily range, it is new, or
-it takes limit orders only. These lines are judgement, not test results, and the page never says that buying is a good idea.
-
 ## Alerts
 
 | Alert | When |
@@ -62,8 +54,6 @@ it takes limit orders only. These lines are judgement, not test results, and the
 | Your limits | A daily, weekly or 10% loss limit is reached |
 | Your open trade | Funding is expensive, margin went up, or the weekly closure is near |
 | Spike | A spot coin jumps, see below. News, not a signal |
-| Stop of a coin you own | A coin in the connected Coinbase account traded at or below the price you chose. Checked every ten minutes, and live while the spike alerts are on |
-| No stop alert | A new coin worth more than €1 appears in that account. Asked once |
 | Your spot coin | The price reaches your target or stop, turns back from its high, or the hour is over |
 | Recording stalled | Nothing saved for 45 minutes |
 

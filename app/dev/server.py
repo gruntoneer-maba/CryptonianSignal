@@ -18,8 +18,8 @@ from pathlib import Path
 APP = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(APP.parent))
 
-from cryptonian import account, app, buycheck, phone  # noqa: E402
-from cryptonian.bars import DAY, HOUR, Bar  # noqa: E402
+from cryptonian import account, app, phone  # noqa: E402
+from cryptonian.bars import DAY, HOUR  # noqa: E402
 from cryptonian.desk import Desk  # noqa: E402
 from cryptonian.store import Store  # noqa: E402
 
@@ -135,19 +135,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def on_refreshAccount(self, a):
         return {"code": account.update(Store(RECORDING), Desk(DESK), lambda path: "signed:" + path, int(time.time()), self.bank)}
-
-    def on_checkCoin(self, a):
-        """An imaginary order book and month. TINY has hardly any buyers and has already risen a lot."""
-        coin, now, hour = a["coin"], int(time.time()), int(time.time()) // HOUR * HOUR
-        price = next(c[2] for c in Desk(DESK).get("spot.all")["coins"] if c[0] == coin)
-        quiet = coin == "TINY" or coin.startswith("Q")
-        gap, size = (0.012, 90) if quiet else (0.0006, 9_000)
-        book = [[(price * (1 + side * gap * (0.5 + i / 3)), size / price) for i in range(25)] for side in (-1, 1)]
-        bars = [Bar(hour - (720 - i) * HOUR, p, p * 1.021, p * 0.982, p, 2_000 / p if quiet else 90_000 / p) for i in range(720) for p in (price * (1.1 - (0.5 if quiet else 0.12) * abs(i - 300) / 420 if i < 700 else 0.93),)]
-        desk = Desk(DESK)
-        desk.put("check", {"coin": coin, "ts": now, "price": price, "bids": book[0], "asks": book[1], "past": buycheck.past(bars, price, now)})
-        time.sleep(0.5)
-        return {"code": ""}
 
     def on_disconnectAccount(self, a):
         DEVICE["coinbaseKey"] = False

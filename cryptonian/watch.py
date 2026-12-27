@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 
 from . import account as own
 from . import desk as d
-from . import ideas, score, spot, stops
+from . import ideas, spot
 from .app import active_signals, describe, guard, next_closure
 from .approved import APPROVED, Approved
 from .bars import DAY, HOUR
@@ -57,7 +57,6 @@ TEXTS = {
         "exit_paper": "Price {price}, bought at {entry} on paper. Selling now would leave about {left} after costs. Close it in the journal.",
         "practice_title": "Practice spike alert", "practice": "This is a practice. It went the same way as a real spike alert. The spike screen shows how long it took.",
         "test_title": "Test alert", "test": "This is a test. Alerts from this phone work.",
-        "offer_title": "No stop alert for these coins", "offer": "{coins}. Choose a price for each, and the app tells you when it is reached. That is no stop order: only Coinbase can sell for you.",
         "footer": "Alerts can arrive late or not at all. They are not a stop order.",
     },
     "ro": {
@@ -84,7 +83,6 @@ TEXTS = {
         "exit_paper": "Preț {price}, cumpărat la {entry} pe hârtie. O vânzare acum ar lăsa circa {left} după costuri. Închide tranzacția în jurnal.",
         "practice_title": "Alertă de salt, exercițiu", "practice": "Acesta este un exercițiu. A mers pe același drum ca o alertă reală. Ecranul salturilor arată cât a durat.",
         "test_title": "Alertă de test", "test": "Acesta este un test. Alertele de pe acest telefon funcționează.",
-        "offer_title": "Fără alertă de stop pentru aceste monede", "offer": "{coins}. Alege un preț pentru fiecare, iar aplicația te anunță când este atins. Nu este un ordin stop: doar Coinbase poate vinde pentru tine.",
         "footer": "Alertele pot întârzia sau pot lipsi. Nu înlocuiesc un ordin stop.",
     },
 }
@@ -226,24 +224,15 @@ def trade_alerts(s: Scene, desk: Desk, phone: Phone) -> List[Alert]:
     return out
 
 
-def own_coin_alerts(desk: Desk, phone: Phone, source: CoinbasePublic, now: int, deadline: Callable[[], bool]) -> List[Alert]:
-    """Coins at Coinbase that have reached their stop, and an offer for those that have none."""
-    out = [(stops.key(coin, s), phone.say("stop_title", coin=coin), phone.say("stop", price="%.6g" % price, stop="%.6g" % s["price"])) for coin, s, price in stops.check(desk, source, now, deadline)]
-    bare = stops.offer(desk, now)
-    if bare:
-        out.append(("offer:%d" % now, phone.say("offer_title"), phone.say("offer", coins=", ".join(bare[:12]) + (" …" if len(bare) > 12 else ""))))
-    return out
-
-
-def collect(s: Scene, desk: Desk, phone: Phone, more: Sequence[Alert] = ()) -> List[Dict[str, Any]]:
+def collect(s: Scene, desk: Desk, phone: Phone) -> List[Dict[str, Any]]:
     """New alerts only. Each is stored first, so a crash or a restart can lose one but never repeat it."""
     settings, found = desk.settings(s.clock), []
     if settings["alert_signals"]:
         found += signal_alerts(s, desk, phone)
     if settings["alert_warnings"]:
-        found += limit_alerts(s, desk, phone) + trade_alerts(s, desk, phone) + list(more)
+        found += limit_alerts(s, desk, phone) + trade_alerts(s, desk, phone)
     quiet = quiet_now(settings["quiet"], phone, s.clock)
-    return [{"key": k, "title": t, "body": b, "quiet": quiet, "route": "stops" if k.startswith(("own:", "offer:")) else ""} for k, t, b in found if desk.raise_alert(k, s.clock, t, b)]
+    return [{"key": k, "title": t, "body": b, "quiet": quiet} for k, t, b in found if desk.raise_alert(k, s.clock, t, b)]
 
 
 # Email ---------------------------------------------------------------------------------------------
@@ -289,13 +278,11 @@ def look(recording: Store, desk: Desk, source: CoinbasePublic, phone: Phone, key
     fresh = update_candles(desk, source, now, lambda: time.monotonic() - began > BUDGET, desk.settings(now)["coins"])
     spot.update(desk, source, now, lambda: time.monotonic() - began > BUDGET)
     ideas.update(desk, source, now, lambda: time.monotonic() - began > BUDGET)
-    score.update(desk, source, now, lambda: time.monotonic() - began > BUDGET)
     scene = real(recording, desk, now, approved)
     halt = {money: guard(scene, desk, money)[0] for money in ("paper", "real")}
     if halt != desk.get("halt"):
         desk.put("halt", halt)               # for fast.py, which knows no scene
-    warn = desk.settings(now)["alert_warnings"] and not desk.get("set.demo", False)
-    alerts = collect(scene, desk, phone, own_coin_alerts(desk, phone, source, now, lambda: time.monotonic() - began > BUDGET) if warn else ())
+    alerts = collect(scene, desk, phone)
     problem = mail_out(desk, key, to, phone, now, send)
     if problem != desk.get("email_problem"):
         desk.put("email_problem", problem)
@@ -315,7 +302,7 @@ def own_account(recording: Store, desk: Desk, phone: Phone, key: Any, now: int, 
         return {"drop_key": False, "alerts": []}
     title, body = phone.say("key_title"), phone.say("key")
     desk.raise_alert("key:%d" % now, now, title, body)
-    return {"drop_key": True, "alerts": [{"key": "key:%d" % now, "title": title, "body": body, "quiet": False, "route": ""}]}
+    return {"drop_key": True, "alerts": [{"key": "key:%d" % now, "title": title, "body": body, "quiet": False}]}
 
 
 def pass_once(recording_path: str, desk_path: str, language: str, zone: str, key: str, to: str, account_key: Any = None) -> str:

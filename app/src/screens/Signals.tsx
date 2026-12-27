@@ -30,7 +30,7 @@ export function Signals({ on }: { on: Side }) {
           <Panel title={t("circuit_title")} to="strategies"><Circuit rows={side.steps} /><p class="caption">{t("circuit_text")}</p></Panel>
         </>}
         {on === "spot" && <><p>{t("spot_not_here")}</p>
-          <ul class="rows">{([["check", "check"], ["spot", "spot_all_coins"], ["spikes", "spikes"], ["ideas", "ideas"]] as const).map(([to, name]) => <li key={to}><a class="row" href={"#/" + to}><b>{t(name)}</b><span aria-hidden="true">›</span></a></li>)}</ul></>}
+          <ul class="rows">{([["spot", "spot_all_coins"], ["spikes", "spikes"], ["ideas", "ideas"]] as const).map(([to, name]) => <li key={to}><a class="row" href={"#/" + to}><b>{t(name)}</b><span aria-hidden="true">›</span></a></li>)}</ul></>}
 
         <Panel title={t("tells_title")} to={on === "futures" ? "help/reading" : "help/signals"}><ul class="tells">{TELLS[on].map((k) => <li key={k}>{t(k)}</li>)}</ul></Panel>
         {on === "futures" && <div class="buttons"><Button onClick={() => go("calculator")}>{t("calculator")}</Button></div>}

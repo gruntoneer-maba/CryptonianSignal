@@ -172,12 +172,6 @@ class Desk(Store):
             self.db.execute("DELETE FROM spikes WHERE ts<?", (ts - 400 * DAY,))
             return self.db.execute("INSERT INTO spikes(ts, coin, spike) VALUES(?,?,?)", (ts, coin, json.dumps(spike))).lastrowid
 
-    def score_spike(self, id: int, score: Dict[str, Any]) -> None:
-        """What the coin did afterwards, see score.py. The alert itself stays as it was."""
-        with self.db:
-            spike = json.loads(self.db.execute("SELECT spike FROM spikes WHERE id=?", (id,)).fetchone()[0])
-            self.db.execute("UPDATE spikes SET spike=? WHERE id=?", (json.dumps(dict(spike, score=score)), id))
-
     def spikes(self, since: int = 0, count: int = 50) -> List[Dict[str, Any]]:
         return [dict(json.loads(r["spike"]), id=r["id"], ts=r["ts"], coin=r["coin"])
                 for r in self.db.execute("SELECT * FROM spikes WHERE ts>=? ORDER BY ts DESC, id DESC LIMIT ?", (since, count))]
@@ -186,7 +180,7 @@ class Desk(Store):
     def dump(self) -> Dict[str, Any]:
         """Settings and journal. Market data, the keys and what Coinbase says about the account stay out."""
         kv = {r["key"]: json.loads(r["value"]) for r in self.db.execute("SELECT * FROM kv WHERE key LIKE 'set.%' OR key LIKE 'wait.%'")}
-        return {"schema": 1, "kv": kv, "journal": self.entries(), "stops": self.get("stops", {})}
+        return {"schema": 1, "kv": kv, "journal": self.entries()}
 
     def load_dump(self, d: Dict[str, Any], now: int) -> None:
         """Replace settings and journal. Risk limits looser than today's still wait a day."""
@@ -195,23 +189,11 @@ class Desk(Store):
         kv, journal = d["kv"], d["journal"]
         for e in journal:
             _check_entry(e)
-        stops = d.get("stops")               # older backups have none
-        try:
-            for coin, s in (stops or {}).items():
-                for k in ("price", "set", "seen"):
-                    _number(s, k)
-                if s.get("wait"):
-                    _number(s["wait"], "at")
-                    s["wait"]["price"] is None or _number(s["wait"], "price")
-        except Refused as e:
-            raise Refused("NOT_A_BACKUP") from e
         changes = [(k[4:], v) for k, v in kv.items() if k.startswith("set.") and k[4:] in (*RISK_DEFAULTS, *PLAIN_DEFAULTS)]
         with self.db:
             self.db.execute("DELETE FROM journal")
             self.db.executemany("INSERT INTO journal(id, entry) VALUES(?,?)",
                                 [(e["id"], json.dumps({k: v for k, v in e.items() if k != "id"})) for e in journal])
-        if stops is not None:
-            self.put("stops", stops)
         for k, v in changes:
             if v is not None:
                 self.change(k, v, now)
