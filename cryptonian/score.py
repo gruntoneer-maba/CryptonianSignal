@@ -2,7 +2,7 @@
 
 This is a record, not a test. It changes no rule and proves nothing about future alerts. To leave the tests alone, whose last
 checks use prices that nobody has looked at yet, it does not count
-- alerts before 1 January 2027: the final check of the spike test ends there;
+- alerts before 1 January 2027: the final check of the spike test, never opened because the test failed before it, ends there;
 - coins that also have a future: their prices belong to the final check of the futures tests, until that has been opened.
 """
 from __future__ import annotations

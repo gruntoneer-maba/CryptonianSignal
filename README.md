@@ -23,7 +23,7 @@ Futures can lose more than you expect, and quickly.
 | `strategies` `rehearsal` | The four Phase 2 strategies with their 24 fixed settings, and a dress rehearsal on made-up prices |
 | `evaluate` `judge` | Applies the approved pass and fail rules from start to finish, with real prices locked until the coin list is frozen |
 | `live` `approved` `scene` `app` `watch` `desk` | The app's engine: the backtester run up to this hour, what each screen shows, alerts, the owner's limits and journal |
-| `spot` `spikes` `fast` | Which spot coins are watched, what counts as a spike, and the live connection. Not tested as a way to trade |
+| `spot` `spikes` `fast` | Which spot coins are watched, what counts as a spike, and the live connection. Buying spikes failed its backtest |
 | `ideas` | Why some coins could succeed, what speaks against them, and their results on paper |
 | `account` | Reads the owner's Coinbase account with a view-only key |
 | `phone` `app/` `android/` | The Android app: recorder, screens in English and Romanian, phone and email alerts. It runs the same Python code |

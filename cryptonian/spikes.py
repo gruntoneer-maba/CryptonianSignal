@@ -1,7 +1,8 @@
 """What counts as a spike in a spot price, and when to leave after one. Every number about spikes lives in this file.
 
-NOT TESTED. Nothing here has shown that buying after a spike makes money. An alert built on it is market information, not a
-signal. The test plan imports these same functions, so that a result says something about the alerts.
+TESTED AND FAILED. In a backtest on past prices from 2021 to mid-2026, buying after these spikes lost money on average with every
+exit rule below, before and after fees. An alert built on it is market information, never a signal. The test imported these
+same functions, so its result is about these alerts.
 """
 from __future__ import annotations
 
