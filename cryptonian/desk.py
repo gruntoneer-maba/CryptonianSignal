@@ -172,6 +172,12 @@ class Desk(Store):
             self.db.execute("DELETE FROM spikes WHERE ts<?", (ts - 400 * DAY,))
             return self.db.execute("INSERT INTO spikes(ts, coin, spike) VALUES(?,?,?)", (ts, coin, json.dumps(spike))).lastrowid
 
+    def score_spike(self, id: int, score: Dict[str, Any]) -> None:
+        """What the coin did afterwards, see score.py. The alert itself stays as it was."""
+        with self.db:
+            spike = json.loads(self.db.execute("SELECT spike FROM spikes WHERE id=?", (id,)).fetchone()[0])
+            self.db.execute("UPDATE spikes SET spike=? WHERE id=?", (json.dumps(dict(spike, score=score)), id))
+
     def spikes(self, since: int = 0, count: int = 50) -> List[Dict[str, Any]]:
         return [dict(json.loads(r["spike"]), id=r["id"], ts=r["ts"], coin=r["coin"])
                 for r in self.db.execute("SELECT * FROM spikes WHERE ts>=? ORDER BY ts DESC, id DESC LIMIT ?", (since, count))]

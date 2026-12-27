@@ -13,6 +13,7 @@ from . import account as own
 from . import buycheck
 from . import desk as d
 from . import ideas as thoughts
+from . import score
 from . import spot
 from . import stops as own_stops
 from .backtest import Signal
@@ -38,7 +39,7 @@ PAPER_NEEDS = {"days": 56, "signals": 30}
 IDEAS = ("A-trend", "B-breakout", "C-pullback", "D-crowded", "E-basis", "F-squeeze")
 
 
-NO_MARKET = ("settings", "change", "backup", "restore", "forget", "own_account", "journal_note", "spot_market", "search", "stops", "stop_set", "ideas", "spikes", "practise")  # these must answer at once
+NO_MARKET = ("settings", "change", "backup", "restore", "forget", "own_account", "journal_note", "spot_market", "scorecard", "search", "stops", "stop_set", "ideas", "spikes", "practise")  # these must answer at once
 SPOT_TRADE = ("spot_plan", "spot_buy", "buy_check")   # and these soon
 
 
@@ -559,6 +560,11 @@ def spikes(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[st
             "budget": settings["spot_budget_usd"], "now": now}
 
 
+def scorecard(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    """What became of the alerts, an hour and a day later."""
+    return score.view(desk, s.clock)
+
+
 def practise(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
     """One practice alert, a minute from now, so that the owner can put the phone away first."""
     if not desk.settings(s.clock)["spikes"]:
@@ -643,7 +649,7 @@ def forget(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[st
 
 VIEWS: Dict[str, Callable[[Scene, Desk, Store, Dict[str, Any]], Dict[str, Any]]] = {f.__name__: f for f in (
     today, board, signals, signal, market, coin, calculate, strategies, performance, journal, journal_add, journal_stop, journal_note, journal_close,
-    journal_delete, own_account, stops, stop_set, spot_market, search, ideas, spikes, practise, spot_plan, spot_buy, buy_check,
+    journal_delete, own_account, stops, stop_set, spot_market, search, ideas, spikes, scorecard, practise, spot_plan, spot_buy, buy_check,
     reviewed, settings, change, backup, restore, forget)}
 
 
