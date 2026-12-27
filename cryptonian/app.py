@@ -4,15 +4,20 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import time
+from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from . import account as own
+from . import buycheck
 from . import desk as d
 from . import ideas as thoughts
+from . import score
 from . import spot
+from . import stops as own_stops
 from .backtest import Signal
 from .bars import DAY, HOUR, Bar, resample
 from .contracts import CONTRACTS
@@ -36,8 +41,8 @@ PAPER_NEEDS = {"days": 56, "signals": 30}
 IDEAS = ("A-trend", "B-breakout", "C-pullback", "D-crowded", "E-basis", "F-squeeze")
 
 
-NO_MARKET = ("settings", "change", "backup", "restore", "forget", "own_account", "journal_note", "spot_market", "search", "ideas", "spikes", "practise")  # these must answer at once
-SPOT_TRADE = ("spot_plan", "spot_buy")   # and these soon
+NO_MARKET = ("settings", "change", "backup", "backup_file", "restore", "forget", "own_account", "journal_note", "spot_market", "scorecard", "search", "stops", "stop_set", "ideas", "spikes", "practise")  # these must answer at once
+SPOT_TRADE = ("spot_plan", "spot_buy", "buy_check")   # and these soon
 
 
 def get_scene(recording: Store, desk: Desk, clock: Optional[float] = None, view: str = "") -> Scene:
@@ -500,9 +505,18 @@ def own_account(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Di
     rate, pairs = fx["rate"] if fx else None, spot.every(desk)
     whole = known.get("ts") and "futures" not in known["missing"]      # without the futures account the total would be too low
     equity, spot_ = own.equity_eur(known.get("cash"), known.get("futures"), rate) if whole else None, own.spot_eur(known, rate)
-    return {"known": known, "eurusd": rate, "spot": spot_, "pairs": [c["coin"] for c in (spot_ or {"coins": []})["coins"] if c["coin"] in pairs], "ends": spot.ends(desk), "equity_eur": equity, "size_eur": own.size_eur(equity, spot_),
+    return {"known": known, "eurusd": rate, "spot": spot_, "bare": own_stops.without(desk, s.clock), "stops": own_stops.known(desk, s.clock), "pairs": [c["coin"] for c in (spot_ or {"coins": []})["coins"] if c["coin"] in pairs], "ends": spot.ends(desk), "equity_eur": equity, "size_eur": own.size_eur(equity, spot_),
             "total_eur": None if equity is None or spot_ is None else equity + sum(c["value"] or 0.0 for c in spot_["coins"]),
             "setting_eur": desk.settings(s.clock)["equity_eur"], "from_coinbase": sum(1 for e in desk.entries() if e.get("coinbase"))}
+
+
+def stops(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    """The coins in the owner's account, each with its stop alert or without one."""
+    return own_stops.view(desk, s.clock, desk.settings(s.clock)["spikes"])
+
+
+def stop_set(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    return own_stops.change(desk, a.get("coin", ""), a.get("price"), s.clock)
 
 
 # Coinbase spot ------------------------------------------------------------------------------------
@@ -548,6 +562,11 @@ def spikes(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[st
             "budget": settings["spot_budget_usd"], "now": now}
 
 
+def scorecard(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    """What became of the alerts, an hour and a day later."""
+    return score.view(desk, s.clock)
+
+
 def practise(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
     """One practice alert, a minute from now, so that the owner can put the phone away first."""
     if not desk.settings(s.clock)["spikes"]:
@@ -570,6 +589,11 @@ def spot_plan(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict
              for k, v in EXITS.items()}
     return {"coin": name, "watched": listed is not None, "least_day_usd": RULES.least_day_usd, "futures": name in CONTRACTS, "ends": spot.ends(desk).get(name), "row": c, "spike": seen, "book": book, "even": break_even(book or 0.0, fee["share"]), "fee": fee, "sold_in": spot.sold_in(desk, name), "exits": exits,
             "exit": settings["spike_exit"], "budget": settings["spot_budget_usd"], "halt": {m: guard(s, desk, m)[0] for m in ("paper", "real")}, "read_only": s.journal is not None}
+
+
+def buy_check(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    """What speaks against buying this coin now, for this much, with this stop."""
+    return buycheck.answer(desk, a.get("coin", ""), a.get("usd"), a.get("stop"), s.clock, guard(s, desk, "real")[0])
 
 
 def spot_buy(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
@@ -612,6 +636,14 @@ def backup(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[st
     return desk.dump()
 
 
+def backup_file(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    """What the weekly backup encrypts: the same as app/src/backup.ts puts into its file."""
+    text = json.dumps(desk.dump())
+    manifest = {"app": "ie.cybercorvus.cryptoniansignal", "version": a["version"], "created": datetime.fromtimestamp(s.clock, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+                "sha256": hashlib.sha256(text.encode()).hexdigest()}
+    return {"text": json.dumps({"manifest": manifest, "text": text})}
+
+
 def restore(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
     try:
         desk.load_dump(a["data"], s.clock)
@@ -627,8 +659,8 @@ def forget(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[st
 
 VIEWS: Dict[str, Callable[[Scene, Desk, Store, Dict[str, Any]], Dict[str, Any]]] = {f.__name__: f for f in (
     today, board, signals, signal, market, coin, calculate, strategies, performance, journal, journal_add, journal_stop, journal_note, journal_close,
-    journal_delete, own_account, spot_market, search, ideas, spikes, practise, spot_plan, spot_buy,
-    reviewed, settings, change, backup, restore, forget)}
+    journal_delete, own_account, stops, stop_set, spot_market, search, ideas, spikes, scorecard, practise, spot_plan, spot_buy, buy_check,
+    reviewed, settings, change, backup, backup_file, restore, forget)}
 
 
 def call(recording_path: str, desk_path: str, view: str, arguments: str, clock: Optional[float] = None) -> str:

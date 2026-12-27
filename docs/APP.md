@@ -46,6 +46,14 @@ Every card on these tabs and on the first screen that has a page behind it shows
 glass finds a coin among all dollar pairs and the 24 futures. The hourly list keeps every pair for that, also those too thin to be watched. Their
 pages say so. There is no order by the day's rise, because that invites chasing.
 
+## Check before you buy
+
+`buycheck.py` reads one coin's order book and 30 days of hourly candles when the page opens, and then answers for any amount and stop without asking again.
+It lists reasons against, in two groups. Stop: the account can't trade the coin, Coinbase will stop trading it, a loss limit is in force, buyers within 1% of the
+price want less than the amount, or the amount is above the owner's limits at that stop. Think again: selling is costly (fewer than ten times the amount wanted within
+1%, over 0.5% lost to the book, or under $250,000 traded a day), it rose 10% in a day or 25% in a week, the stop is closer than the coin's normal daily range, it is new, or
+it takes limit orders only. These lines are judgement, not test results, and the page never says that buying is a good idea.
+
 ## Alerts
 
 | Alert | When |
@@ -54,6 +62,8 @@ pages say so. There is no order by the day's rise, because that invites chasing.
 | Your limits | A daily, weekly or 10% loss limit is reached |
 | Your open trade | Funding is expensive, margin went up, or the weekly closure is near |
 | Spike | A spot coin jumps, see below. News, not a signal |
+| Stop of a coin you own | A coin in the connected Coinbase account traded at or below the price you chose. Checked every ten minutes, and live while the spike alerts are on |
+| No stop alert | A new coin worth more than €1 appears in that account. Asked once |
 | Your spot coin | The price reaches your target or stop, turns back from its high, or the hour is over |
 | Recording stalled | Nothing saved for 45 minutes |
 
@@ -84,6 +94,9 @@ and is not in the backup. A dead phone can't send anything, so silence is report
   measured. "Only on Wi-Fi" is a choice on the same screen.
 - **How fast it is.** The practice alert goes the same way as a real one and measures the time from a planned moment to
   the notification. The emulator test does this in Android's deep sleep. A real phone can be slower.
+- **Scorecard.** `score.py` notes what a purchase two minutes after each alert was worth after an hour and after a day, costs
+  paid. It is a record, not a test. It never looks up alerts before 1 January 2027 or coins that also have a future, because
+  the final checks of the spike and futures tests need prices nobody has looked at.
 - **Why there was no alert.** The spike screen lists the day's largest rises among all dollar coins, watched or not, each
   with the alert it caused or the reason that there was none. The first screen says whether the watch is running.
 - **Coins that Coinbase will stop trading** carry a warning with the date in the lists, on the account screen and in a
@@ -144,12 +157,15 @@ trading during a loss limit, going over the spot budget.
 
 Everything stays on the phone: `market.sqlite` holds the recording, `signals.sqlite` the settings, journal, candles
 and alerts. The app contacts Coinbase for public prices and notices and, if you connect it, your own account. Once a day it reads the texts of the Ideas page from
-raw.githubusercontent.com. It contacts resend.com and healthchecks.io if you set them up, and nothing else. The backup holds settings and journal, encrypted with AES-256-GCM and a key derived from your password
+raw.githubusercontent.com. It contacts resend.com and healthchecks.io if you set them up, and nothing else. The backup holds settings, journal and stop alerts, encrypted with AES-256-GCM and a key derived from your password
 (PBKDF2, 600,000 rounds). The email key and the Coinbase key are not in it. A forgotten password can't be recovered.
+
+The weekly backup (`Backup.java`) writes the same file into a folder you choose, reads it back and keeps the last four. The phone
+stores the key made from the password, encrypted by Android, never the password. It runs after a recording round between 9:00
+and 21:00, or when the app is opened. A failure gives one notification and is tried again after six hours.
 
 ## Not there yet
 
-- Automatic weekly backup. For now it is a button.
 - A warning before a contract expires. These contracts expire in December 2030.
 - Paper results of strategies. They start when a strategy is approved.
 

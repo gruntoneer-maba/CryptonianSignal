@@ -1,11 +1,11 @@
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
-import { BackupError, fromBase64, seal, toBase64, unseal, SHORTEST_PASSWORD } from "../backup";
+import { BackupError, fromBase64, seal, toBase64, unseal, weeklyKey, SHORTEST_PASSWORD } from "../backup";
 import { ask, EngineError, native } from "../engine";
 import { eur, moment, percent, plain, times, typed } from "../format";
 import { code, problem, t, type Key } from "../i18n";
 import { useMe, type Values } from "../me";
-import { attempt, Button, changed, Choice, Confirm, Field, go, Notice, say, sayKey, Section, Sheet, Switch } from "../ui";
+import { attempt, Button, changed, Choice, Confirm, Fact, Facts, Field, go, Notice, say, sayKey, Section, Sheet, Switch } from "../ui";
 
 /** Saves one setting. A looser limit is kept waiting by the engine, and the reader is told until when. */
 export async function set(key: string, value: unknown): Promise<boolean> {
@@ -19,7 +19,7 @@ export async function set(key: string, value: unknown): Promise<boolean> {
 }
 
 export function Settings() {
-  return <><Recording /><Limits /><Coins /><Alerts /><Coinbase /><Email /><Watchdog /><Look /><Backup /><Demo /><Check /><Delete /></>;
+  return <><Recording /><Limits /><Coins /><Alerts /><Coinbase /><Email /><Watchdog /><Look /><Backup /><Weekly /><Demo /><Check /><Delete /></>;
 }
 
 const Part = ({ title, text, children }: { title: Key; text?: Key; children: ComponentChildren }) => (
@@ -202,6 +202,44 @@ function Backup() {
   );
 }
 
+/** The phone writes this one by itself. It gets the key made from the password, never the password. */
+function Weekly() {
+  const { device: { weekly } } = useMe();
+  const [open, setOpen] = useState(false), [password, setPassword] = useState(""), [again, setAgain] = useState(""), [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false);
+  const run = async (work: () => Promise<{ code: string }>) => {
+    setError(null); setBusy(true);
+    try { const { code: failed } = await work(); if (failed) throw new BackupError(failed); return true; } catch (e) { setError(problem(e)); return false; } finally { setBusy(false); changed(); }
+  };
+  const start = async () => {
+    if (again !== password) return setError(t("err_PASSWORDS_DIFFER"));
+    let chosen = false;
+    if (await run(async () => { const r = await native.weeklyOn(await weeklyKey(password)); chosen = r.chosen; return { code: r.chosen ? r.code : "" }; }) && chosen) sayKey("backup_saved");
+    if (chosen) { setPassword(""); setAgain(""); setOpen(false); }
+  };
+  const save = async () => { if (await run(() => native.weeklyNow())) sayKey("backup_saved"); };
+  const stop = () => attempt(async () => { await native.weeklyOff(); setOpen(false); setError(null); changed(); }, "saved");
+  const trouble = error ?? (weekly?.problem ? problem(new BackupError(weekly.problem)) : null);
+  return (
+    <Part title="s_weekly" text="s_weekly_text">
+      {weekly && <Facts>
+        <Fact name={t("weekly_folder")}>{weekly.name || "–"}</Fact>
+        <Fact name={t("weekly_last")}>{weekly.last ? moment(weekly.last / 1000) : t("weekly_never")}</Fact>
+      </Facts>}
+      {weekly && !open && trouble && <Notice kind="bad" title={t("weekly_failed")} text={trouble} />}
+      {!weekly || open ? <>
+        <div class="form">
+          <Field label={t("weekly_password")} type="password" value={password} onInput={setPassword} />
+          <Field label={t("password_again")} type="password" value={again} onInput={setAgain} error={error} />
+        </div>
+        <p class="quiet">{t("weekly_place")}</p>
+        <div class="buttons"><Button kind="main" disabled={busy || !password} onClick={start}>{t("weekly_on")}</Button>{open && <Button onClick={() => { setOpen(false); setError(null); }}>{t("cancel")}</Button>}</div>
+      </> : <div class="buttons">
+        <Button disabled={busy} onClick={save}>{t("weekly_now")}</Button><Button onClick={() => { setOpen(true); setError(null); }}>{t("weekly_change")}</Button><Button onClick={stop}>{t("weekly_off")}</Button>
+      </div>}
+    </Part>
+  );
+}
+
 function Demo() {
   const { values } = useMe();
   return <Part title="s_demo" text="s_demo_text"><Switch label={t("made_up")} on={values.demo} onChange={(on) => set("demo", on)} /></Part>;
@@ -220,7 +258,7 @@ function Check() {
 function Delete() {
   const [asking, setAsking] = useState(false);
   const wipe = async () => {
-    await attempt(async () => { await ask("forget"); await native.setMail({ to: "", key: "" }); await native.disconnectAccount(); }, "deleted");
+    await attempt(async () => { await ask("forget"); await native.setMail({ to: "", key: "" }); await native.disconnectAccount(); await native.weeklyOff(); }, "deleted");
     setAsking(false);
     changed();
   };

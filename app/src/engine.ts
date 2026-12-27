@@ -13,6 +13,7 @@ export interface Device {
   mailTo: string;
   mailKey: boolean;
   coinbaseKey: boolean;
+  weekly?: { name: string; last?: number; problem?: string } | null;
   version: string;
   build: number;
   language: string;
@@ -33,9 +34,14 @@ interface Native {
   testAlert(): Promise<void>;
   connectAccount(o: { text: string }): Promise<{ code: string }>;
   refreshAccount(): Promise<{ code: string }>;
+  checkCoin(o: { coin: string }): Promise<{ code: string }>;
   disconnectAccount(): Promise<void>;
   saveRecording(): Promise<{ saved: boolean }>;
   saveFile(o: { name: string; data: string }): Promise<{ saved: boolean }>;
+  /** Asks for the folder and writes the first backup. Nothing changes if the owner chooses none. */
+  weeklyOn(o: { key: string; salt: string; rounds: number }): Promise<{ chosen: boolean; code: string }>;
+  weeklyNow(): Promise<{ code: string }>;
+  weeklyOff(): Promise<void>;
   openFile(): Promise<{ data?: string }>;
   browse(o: { url: string }): Promise<void>;
   addListener(event: "changed", f: () => void): Promise<PluginListenerHandle>;

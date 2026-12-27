@@ -87,8 +87,10 @@ function Shown({ d }: { d: any }) {
         </Facts>}
         {hidden("cash", "prices", "spot")}
         {s && (!listed.length ? <p class="quiet">{t("coins_none")}</p> : <ul class="rows">{listed.map((c: any) => <li key={c.coin}><Row to={d.pairs.includes(c.coin) ? "spot/" + c.coin : null}>
-          <span><b>{c.coin}</b><small>{c.price === null ? t("coin_unpriced", { n: amount(c.amount) }) : t("coin_line", { n: amount(c.amount), price: price(c.price), currency: c.currency })}</small><Ends of={d.ends[c.coin]} /></span>
+          <span><b>{c.coin}</b><small>{c.price === null ? t("coin_unpriced", { n: amount(c.amount) }) : t("coin_line", { n: amount(c.amount), price: price(c.price), currency: c.currency })}</small>{d.stops[c.coin] && <small>{t("stops_at", { price: price(d.stops[c.coin].price) })}</small>}<Ends of={d.ends[c.coin]} /></span>
           <span>{eur(c.value)}</span></Row></li>)}</ul>)}
+        {d.bare.length > 0 && <Notice title={t("stops_bare", { n: d.bare.length })} text={t("stops_bare_text")}><Button onClick={() => go("stops")}>{t("stops_choose")}</Button></Notice>}
+        {!d.bare.length && Object.keys(d.stops).length > 0 && <div class="buttons"><Button onClick={() => go("stops")}>{t("stops")}</Button></div>}
         {s && <p class="quiet">{tiny > 0 && t("coins_tiny", { n: tiny }) + " "}{t("coins_note")}</p>}
       </Section>
       <Section title={t("futures_account")}>

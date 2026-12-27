@@ -12,6 +12,9 @@
     <string name="channel_alerts">Semnale și alerte</string>
     <string name="channel_alerts_quiet">Alerte în orele de liniște</string>
     <string name="channel_spikes">Salturi și monede cumpărate</string>
+    <string name="backup_failed">Copia săptămânală nu a reușit</string>
+    <string name="backup_folder_lost">Folderul nu mai poate fi accesat. Atinge ca să îl alegi din nou.</string>
+    <string name="backup_failed_help">Aplicația încearcă din nou peste câteva ore. Atinge ca să vezi în Setări.</string>
     <string name="test_title">Alertă de test</string>
     <string name="test_text">Alertele de pe acest telefon funcționează.</string>
 </resources>
