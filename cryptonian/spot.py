@@ -23,6 +23,7 @@ TIED_NAME = re.compile(r"\b(wrapped|staked)\b.*\b(BTC|ETH|SOL|bitcoin|ether(eum)
 TRIAL_USD = 250.0              # the size of the trade whose cost is shown
 DEAR = 0.005                   # a coin whose order book takes more than this from a small round trip is called costly
 FEE = 0.005                    # taker fee until the owner's key shows their own. From secondary sources, December 2026.
+ROW = ("coin", "name", "price", "day_usd", "change", "since", "limit_only")       # what is kept of each pair, watched or not
 RISEN = 12                     # how many of the day's largest rises are kept, watched or not
 LIST_EVERY, COSTS_EVERY, NOTICES_EVERY = HOUR, 6 * HOUR, 6 * HOUR
 
@@ -55,13 +56,20 @@ def update_list(desk: Desk, source: CoinbasePublic, now: int) -> bool:
     try:
         products, known = source.spot(), desk.get("spot.list")
         joined = {c["coin"]: c.get("joined", 0) for c in known["coins"]} if known else None
-        listed = [dict(c, joined=0 if joined is None else joined.get(c["coin"], now)) for c in coins(products)]
-        risen = sorted((c for c in pairs(products) if c["change"] >= RULES.rise), key=lambda c: -c["change"])[:RISEN]
+        every = pairs(products)
+        listed = [dict(c, joined=0 if joined is None else joined.get(c["coin"], now)) for c in every if c["day_usd"] >= RULES.least_day_usd]
+        risen = sorted((c for c in every if c["change"] >= RULES.rise), key=lambda c: -c["change"])[:RISEN]
         desk.put("spot.list", {"ts": now, "coins": listed, "risen": [{k: c[k] for k in ("coin", "change", "day_usd")} for c in risen]})
+        desk.put("spot.all", {"ts": now, "coins": [[c[k] for k in ROW] for c in every]})
         return True
     except DataError as e:
         desk.log(now, "SPOT", "SPOT_LIST_FAILED", str(e))
         return False
+
+
+def every(desk: Desk) -> Dict[str, Dict[str, Any]]:
+    """All dollar pairs at the last hourly reading, the busiest first."""
+    return {c[0]: dict(zip(ROW, c)) for c in (desk.get("spot.all") or {"coins": []})["coins"]}
 
 
 # Coins that Coinbase will stop trading ---------------------------------------------------------------
@@ -112,7 +120,7 @@ def ends(desk: Desk) -> Dict[str, Dict[str, Any]]:
 def update(desk: Desk, source: CoinbasePublic, now: int, deadline: Callable[[], bool]) -> None:
     """Called after each round of recording. The list is read hourly, the order books every six hours."""
     known = desk.get("spot.list")
-    if not known or now - known["ts"] >= LIST_EVERY - 60:
+    if not known or now - known["ts"] >= LIST_EVERY - 60 or desk.get("spot.all") is None:
         update_list(desk, source, now)
         known = desk.get("spot.list")
     update_endings(desk, source, now)

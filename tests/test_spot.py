@@ -75,6 +75,34 @@ def test_the_screen_marks_costly_coins(market, desk, filled):  # noqa: F811
     assert rows["WIF"]["dear"] and not rows["PEPE"]["dear"] and rows["PEPE"]["even"] == pytest.approx(0.0111, abs=2e-4)
 
 
+# Looking for a coin --------------------------------------------------------------------------------
+def test_every_coin_can_be_found_also_those_that_are_not_watched(market, desk, filled):  # noqa: F811
+    before = filled("search")
+    assert before["ts"] is None and len(before["rows"]) == 24 and all(r["futures"] and not r["spot"] for r in before["rows"])
+    assert next(r for r in before["rows"] if r["coin"] == "BTC")["price"] > 0
+    spot.update(desk, market[1], NOW, lambda: False)
+    found = filled("search")
+    rows = {r["coin"]: r for r in found["rows"]}
+    assert found["ts"] == NOW and [r["coin"] for r in found["rows"]][:4] == ["BTC", "PEPE", "WIF", "DUST"] and len(rows) == 22 + 4          # BTC and PEPE have a future too
+    assert rows["DUST"] == {"coin": "DUST", "name": "Dust", "price": 100.0, "change": 0.02, "day_usd": 249_999.0, "futures": False, "spot": True, "watched": False, "ends": None}
+    assert rows["BTC"]["futures"] and rows["BTC"]["spot"] and rows["BTC"]["watched"] and rows["PAXG"]["futures"] and not rows["PAXG"]["spot"]
+
+
+def test_a_phone_that_was_updated_reads_the_whole_list_at_once(market, desk):
+    spot.update(desk, market[1], NOW, lambda: False)
+    desk.db.execute("DELETE FROM kv WHERE key='spot.all'")
+    desk.db.commit()
+    spot.update(desk, market[1], NOW + 600, lambda: False)
+    assert len(desk.get("spot.all")["coins"]) == 4
+
+
+def test_a_coin_that_is_not_watched_opens_with_its_cost_unknown(market, desk, filled):  # noqa: F811
+    spot.update(desk, market[1], NOW, lambda: False)
+    thin, busy = filled("spot_plan", coin="DUST"), filled("spot_plan", coin="BTC")
+    assert (thin["watched"], thin["futures"], thin["book"], thin["row"]["price"]) == (False, False, None, 100.0) and thin["least_day_usd"] == 250_000
+    assert busy["watched"] and busy["futures"] and filled("coin", coin="BTC")["spot"] and not filled("coin", coin="ETH")["spot"]
+
+
 # Limits --------------------------------------------------------------------------------------------
 def buy(phone, **kw):  # noqa: F811
     return phone("spot_buy", **{**dict(coin="PEPE", price=100.0, usd=30.0, money="paper", exit_rule="target8"), **kw})
@@ -96,6 +124,26 @@ def test_a_purchase_is_written_down_with_its_stop_and_its_risk(ready, desk):
     assert d.risk_of(e) == pytest.approx(1.5) and d.cost_of(e) == pytest.approx(30)
     paper = ready("today")["accounts"][0]
     assert paper["open"] == 1 and paper["leverage"] == 0 and paper["risk_eur"] == pytest.approx(1.5 / 1.25)
+
+
+def test_futures_and_spot_risk_are_shown_apart_and_added_up(ready, desk):
+    buy(ready, usd=30.0)
+    future = dict(kind="taken", money="paper", coin="ETH", direction=1, contracts=2, entry=2_000.0, stop=1_950.0, signal="s")
+    ready("journal_add", entry=future)
+    a = ready("today")["accounts"][0]
+    assert a["parts"]["spot"] == {"open": 1, "risk_eur": pytest.approx(1.5 / 1.25)} and a["parts"]["futures"] == {"open": 1, "risk_eur": pytest.approx(10 / 1.25)}
+    assert a["risk_eur"] == pytest.approx(11.5 / 1.25) and a["coins_eur"] == pytest.approx(30 / 1.25)
+    assert a["fall_eur"] == pytest.approx(0.1 * (30 + 400) / 1.25)                    # both fall at once
+    ready("journal_add", entry=dict(future, direction=-1, contracts=4, stop=2_050.0))
+    assert ready("today")["accounts"][0]["fall_eur"] == pytest.approx(0.1 * (30 + 400 - 800) / 1.25)      # shorts work the other way
+
+
+def test_coins_that_coinbase_reports_count_once(ready, desk):
+    buy(ready, usd=30.0, money="real")
+    assert ready("today")["accounts"][1]["coins_eur"] == pytest.approx(30 / 1.25)
+    coins = [{"coin": "PEPE", "amount": 1.0, "price": 100.0, "currency": "USD"}, {"coin": "ODD", "amount": 5.0, "price": None, "currency": None}]
+    desk.put("account", {"connected": NOW, "cash": [["USD", 50.0]], "coins": coins})
+    assert ready("today")["accounts"][1]["coins_eur"] == pytest.approx(100 / 1.25) and ready("today")["accounts"][0]["coins_eur"] == 0
 
 
 def test_what_is_held_already_leaves_less_for_the_next_coin(ready, desk):

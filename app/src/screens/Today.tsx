@@ -2,6 +2,7 @@ import { clock, eur, moment, percent, price, times, weekday } from "../format";
 import { ask } from "../engine";
 import { code, t } from "../i18n";
 import { useMe } from "../me";
+import { Opens } from "../opens";
 import { attempt, Button, changed, Chip, Confirm, Fact, Facts, go, Loaded, Notice, Side, useView } from "../ui";
 import { Lines } from "../charts";
 import { Core } from "../board/core";
@@ -24,10 +25,13 @@ export function Today() {
       return <div class="board">
         <div class="strip"><span class="stamp"><b>{t(real ? "stamp_paper" : "stamp_made_up")}</b><small>{t(real ? "stamp_paper_text" : "stamp_made_up_text")}</small></span><Ticker rows={rows} /></div>
 
-        <Panel title={t("signal")} kind={"verdict-panel " + (usable.length ? "live" : "aside-now")} aside={usable.length ? undefined : t("next_check", { time: clock(d.next_check) })}>
+        <Panel title={t("signal")} kind={"verdict-panel " + (usable.length ? "live" : "aside-now")} aside={usable.length ? undefined : t("next_check", { time: clock(d.next_check) })} to={signals.length ? undefined : "signals"}>
           <p class="big">{usable.length ? t("signals_now") : t("stand_aside")}</p>
           {d.stand_aside && !usable.length && <p>{code("why_", d.stand_aside)}</p>}
-          {signals.length > 0 && <ul class="rows">{signals.map((s) => <li key={s.key}><SignalRow s={s} equity={values.equity_eur} /></li>)}</ul>}
+          <ul class="rows">{signals.map((s) => <li key={s.key}><SignalRow s={s} equity={values.equity_eur} /></li>)}
+            <li><a class="row" href="#/signals"><b>{t("futures")}</b><span>{t(usable.length ? "r_signals" : "stand_aside", { n: usable.length })}</span></a></li>
+            <li><a class="row" href="#/signals/spot"><b>{t("spot")}</b><span>{t("stand_aside")}</span></a></li>
+          </ul>
         </Panel>
 
         {real && <SpikePanel />}
@@ -43,7 +47,7 @@ export function Today() {
         ))}
 
         {d.paper ? <>
-          <Panel title={t("paper_result")} aside={t("since", { time: moment(d.paper.since) })}>
+          <Panel title={t("paper_result")} aside={t("since", { time: moment(d.paper.since) })} to="performance">
             <p class={"digits " + (d.paper.result_eur < 0 ? "loss" : "gain")}>{eur(d.paper.result_eur, true)}</p>
             <dl class="stats">
               <div><dt>{t("trades")}</dt><dd>{d.paper.trades}</dd></div>
@@ -52,9 +56,9 @@ export function Today() {
             </dl>
             <p class="caption">{t(real ? "paper_result_text" : "paper_made_up_text")}</p>
           </Panel>
-          <Panel title={t("equity_curve")} kind="wide"><Lines series={[{ name: t("paper_result"), colour: "var(--long)", points: d.paper.line }]} format={(x) => eur(x)} zero={t("equity_zero")} label={t("equity_curve")} height={150} falls /></Panel>
+          <Panel title={t("equity_curve")} kind="wide" to="performance"><Lines series={[{ name: t("paper_result"), colour: "var(--long)", points: d.paper.line }]} format={(x) => eur(x)} zero={t("equity_zero")} label={t("equity_curve")} height={150} falls /></Panel>
         </> : (
-          <Panel title={t("days_title")} aside={`${Math.min(d.days, d.days_needed)} / ${d.days_needed}`} kind="wide">
+          <Panel title={t("days_title")} aside={`${Math.min(d.days, d.days_needed)}\u00a0/\u00a0${d.days_needed}`} kind="wide" to="help/recording">
             <div class="days" aria-hidden="true">{Array.from({ length: d.days_needed }, (_, i) => <i key={i} class={i < d.days ? "full" : undefined} />)}</div>
             <p class="caption">{d.days >= d.days_needed ? t("days_done", { needed: d.days_needed }) : t("days_text", { days: d.days, needed: d.days_needed })}</p>
           </Panel>
@@ -73,16 +77,16 @@ export function Today() {
 
         {d.charts.length > 0 && rows.length > 0 && <div class="pair wide minis">{d.charts.map((c: any) => <Mini key={c.coin} coin={c.coin} candles={c.candles} row={rows.find((r) => r.coin === c.coin)} call={usable.find((s) => s.coin === c.coin)} />)}</div>}
 
-        <Panel title={t("circuit_title")} kind="wide"><Circuit rows={d.steps} /><p class="caption">{t("circuit_text")}</p></Panel>
+        <Panel title={t("circuit_title")} kind="wide" to="strategies"><Circuit rows={d.steps} /><p class="caption">{t("circuit_text")}</p></Panel>
 
         <div class="pair wide minis">
-          <Panel title={t("funding_title")}><Funding rows={rows} /></Panel>
-          <Panel title={t("regime_title")}><States rows={rows} /><p class="caption">{t("regime_help")}</p></Panel>
+          <Panel title={t("funding_title")} to="market"><Funding rows={rows} /></Panel>
+          <Panel title={t("regime_title")} to="market"><States rows={rows} /><p class="caption">{t("regime_help")}</p></Panel>
         </div>
 
         <Panel title={t("risk_title")} kind="wide"><div class="columns">{d.accounts.map((a: any) => <Account key={a.money} a={a} />)}</div></Panel>
 
-        <Panel title={t("fills_title")} aside={t("paper")}>
+        <Panel title={t("fills_title")} aside={t("paper")} to="performance">
           {!d.positions.length && !d.paper?.last.length ? <p class="quiet">{t("fills_none")}</p> : <ul class="fills">
             {d.positions.map((p: any) => <Fill key={p.strategy + p.coin} open p={p} from={p.entry} to={p.price} />)}
             {d.paper?.last.map((p: any) => <Fill key={p.strategy + p.coin + p.closed} p={p} from={p.entry} to={p.exit} />)}
@@ -131,16 +135,19 @@ export function SignalRow({ s, equity }: { s: any; equity: number | null }) {
   );
 }
 
-function Account({ a }: { a: any }) {
-  const { values } = useMe(), real = a.money === "real";
+export function Account({ a }: { a: any }) {
+  const { values, device } = useMe(), real = a.money === "real", to = !real ? "performance" : device.coinbaseKey ? "account" : "journal";
   return (
-    <div class="account">
-      <h3>{t(real ? "real_account" : "paper_account")}</h3>
+    <div class="account opens">
+      <h3><Opens to={to}>{t(real ? "real_account" : "paper_account")}</Opens></h3>
       {real && !values.equity_eur ? <Button onClick={() => go("settings")}>{t("set_account")}</Button> : (
         <Facts>
           <Fact name={t("risk_open")}>{a.open}</Fact>
+          {a.open > 0 && (["futures", "spot"] as const).map((k) => <Fact key={k} name={t("risk_part", { what: t(k), n: a.parts[k].open })}>{eur(a.parts[k].risk_eur)}</Fact>)}
           <Fact name={t("risk_used")} note={t("of_limit", { limit: percent(a.risk_limit, 2) })}>{eur(a.risk_eur)}<small>{percent(a.risk_share, 2)}</small></Fact>
           <Fact name={t("risk_leverage")} note={t("of_limit", { limit: times(a.leverage_limit) })}>{times(a.leverage)}</Fact>
+          {a.coins_eur > 0 && <Fact name={t("risk_coins")} note={real ? t("risk_coins_note") : undefined}>{eur(a.coins_eur)}</Fact>}
+          {!!a.fall_eur && <Fact name={t("risk_fall", { x: percent(a.fall, 0) })} note={t("risk_fall_note")}>{eur(-a.fall_eur, true)}</Fact>}
         </Facts>
       )}
       {(!real || values.equity_eur) && <Meter share={a.leverage === null ? null : a.leverage / a.leverage_limit} />}

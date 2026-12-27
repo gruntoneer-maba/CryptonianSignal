@@ -3,8 +3,9 @@
 OLD_APK is the version on the owner's phone. The new one is installed over it, and must keep the recording and the settings.
 
 It uses the real Coinbase API. This repository is public and Coinbase's data is not ours to publish, so it prints counts
-only, and its screenshots show only plain words: everything else is painted over, unless the prices are made up. It needs Pillow for that. The emulator needs root (no Play Store image).
+only, and its screenshots show only plain words: everything else is painted over, unless the prices are made up. It needs Pillow for that, and cryptography to open a backup. The emulator needs root (no Play Store image).
 """
+import hashlib
 import io
 import json
 import re
@@ -17,6 +18,7 @@ import uuid
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -109,6 +111,22 @@ def tap(text, scrolling=False):
         return found
     x, y = wait("see '%s'" % text, visible)
     shell("input tap %d %d" % (x, y))
+
+
+def menu(text, item):
+    """Open a page from the menu at the bottom, then tap an item on it. A phone that is still busy can swallow the first tap,
+    and tapping the menu again changes nothing."""
+    tap(text)
+
+    def there():
+        if any(t.lower().startswith(item.lower()) for t in screen()):
+            return True
+        at = screen().get(text)
+        if at:
+            shell("input tap %d %d" % at)
+        return False
+    wait("'%s' opens" % text, there)
+    tap(item)
 
 
 def shot(name):
@@ -235,6 +253,34 @@ def random_key():
     return "organizations/%s/apiKeys/%s %s" % (uuid.uuid4(), uuid.uuid4(), made.strip().replace("\n", " "))
 
 
+def opened(file, password):
+    """What is inside a backup, worked out here without the app's own code."""
+    assert file[:9] == b"CSBACKUP\x01", file[:9]
+    key = hashlib.pbkdf2_hmac("sha256", password.encode(), file[13:29], int.from_bytes(file[9:13], "big"))
+    return json.loads(AESGCM(key).decrypt(file[29:41], file[41:], file[:41]))
+
+
+def weekly_backup():
+    password, folder = "parola-de-proba-27", "/sdcard/Documents"
+    write("Choose a password", password)
+    write("The same password again", password)
+    tap("Choose folder and turn on", scrolling=True)
+    tap("Use this folder")
+    tap("Allow")
+    found = wait("the first weekly backup is written at once", lambda: shell("ls %s/*weekly*.csbackup" % folder, check=False).strip())
+    wait("the folder is shown", shows("Back up there now"))
+    with tempfile.TemporaryDirectory() as d:
+        adb("pull", found, d + "/weekly")
+        inside = opened(Path(d + "/weekly").read_bytes(), password)
+    assert inside["manifest"]["app"] == APP and json.loads(inside["text"])["schema"] == 1, inside["manifest"]
+    assert password not in kept(), "the phone must not keep the password"
+    print("ok   the weekly backup opens on a computer with the password")
+    shell("rm -rf {0} && touch {0}".format(folder))
+    tap("Back up there now", scrolling=True)
+    wait("a lost folder is told, not hidden", shows("can't be reached any more"))
+    shell("rm {0} && mkdir {0}".format(folder))
+
+
 def start():
     shell("am start -W -n %s/.MainActivity" % APP)
 
@@ -248,8 +294,7 @@ def run(old_apk, apk):
     wait("the old version starts", shows("It mostly says stand aside"))
     shell("pm grant %s android.permission.POST_NOTIFICATIONS" % APP)
     tap("Skip")
-    tap("More")
-    tap("Settings")
+    menu("More", "Settings")
     tap("Start recording")
     wait("the old version saves all 24 contracts", lambda: passes()[1] == 24)
     shell("input keyevent HOME")
@@ -281,6 +326,15 @@ def run(old_apk, apk):
     print("     moving graphics, " + (pace[-1] if pace else "no pace measured"), flush=True)
     shot("02-today")
     assert desk("SELECT count(*) FROM signals") == 0, "there must be no signal before a strategy has passed"
+    tap("Signals")
+    wait("the futures tab stands aside", shows("Path to a signal"))
+    tap("Spot")
+    wait("the spot tab stands aside and names no spike as a signal", shows("No way of trading spot coins has passed a test yet"))
+    shot("02-signals")
+    tap("Spot coins and their costs")
+    wait("a card on the spot tab opens the spot coins", shows("break even"))
+    shell("input keyevent BACK")
+    wait("the back button returns to the signals", shows("No way of trading spot coins has passed a test yet"))
     tap("Market")
     wait("the market screen lists coins", shows("ETH"))
     time.sleep(1)
@@ -295,6 +349,34 @@ def run(old_apk, apk):
     wait("spot coins are listed with their costs", shows("break even"))
     print("     %d spot coins, %d with a known cost" % (len(watched("spot.list")["coins"]), len(watched("spot.costs"))), flush=True)
     shot("04-spot")
+    everything, listed = watched("spot.all")["coins"], {c["coin"] for c in watched("spot.list")["coins"]}
+    thin = next(c for c in reversed(everything) if c[0] not in listed and len(c[0]) > 3)
+    print("     %d coins trade in dollars, watched or not" % len(everything), flush=True)
+    tap("Find a coin")
+    wait("the search lists coins", shows("Most traded"))
+    write("Name or short name", thin[0])
+    shot("04-search")
+    tap("Thinly traded")
+    wait("a coin that is not watched opens, with a warning", shows("Thinly traded, not watched"))
+    tap("Check before I buy", scrolling=True)
+    wait("the check reads the order book from Coinbase and shows the costs", shows("What it costs"))
+    shot("04-check")
+    shell("input keyevent BACK")
+    wait("the back button returns to the coin", shows("Thinly traded, not watched"))
+    shell("input keyevent BACK")
+    wait("and to the search", shows("Most traded"))
+    shell("input keyevent BACK")
+    wait("and then to the spot coins", shows("break even"))
+    tap("Ideas")
+    wait("the ideas say that they are not signals", shows("Ideas, not signals"))
+    wait("the picks are followed on paper from their first price", lambda: sum(p["start"] is not None and p["price"] is not None for p in watched("ideas.paper").values()) >= 5, 300)
+    shot("04-ideas")
+    tap("Starknet", scrolling=True)
+    wait("an idea names the strongest argument against it", shows("The strongest argument against it"))
+    shot("04-idea")
+    shell("input keyevent BACK")
+    wait("the back button returns to the ideas", shows("Ideas, not signals"))
+    tap("Spot")
     tap("Spike alerts")
     wait("the spike screen says that it is news", shows("not a buy signal"))
     tap("Tells you when", scrolling=True)
@@ -314,8 +396,7 @@ def run(old_apk, apk):
     wait("a tapped alert opens the spike screen", shows("The phone was in deep sleep"))
     shot("04-practice")
 
-    tap("More")
-    tap("Settings")
+    menu("More", "Settings")
     tap("Send a test notification", scrolling=True)
     wait("a test alert arrives", lambda: "Test alert" in shell("dumpsys notification --noredact"))
     write("Your email address", "nobody@example.com")
@@ -332,8 +413,7 @@ def run(old_apk, apk):
     print("ok   the phone and this computer agree on %d signals and %d trades" % (found["signals"], found["trades"]))
     shot("05-check")
 
-    tap("More")
-    tap("Coinbase account")
+    menu("More", "Coinbase account")
     write("Or paste the key name", "nonsense")
     tap("Check and use this key", scrolling=True)
     wait("nonsense is not a key", shows("no complete Coinbase key"))
@@ -372,8 +452,7 @@ def run(old_apk, apk):
     start()
     wait("the dark screen", shows("Stand aside"))
     shot("07-dark")
-    tap("More")
-    tap("Settings")
+    menu("More", "Settings")
     tap("Save a copy of the recording", scrolling=True)
     wait("Android asks where to save", shows("recording-"))
     tap("Save")
@@ -387,8 +466,10 @@ def run(old_apk, apk):
     assert rows in (24 * n, 24 * (n - 1)), (rows, n)
     print("ok   the copy imports on a computer: %d quotes" % rows)
 
+    weekly_backup()
+
     shell("cmd uimode night no")
-    for _ in range(4):
+    for _ in range(10):
         scroll(up=True)
     tap("Română", scrolling=True)
     wait("Romanian", shows("Limbă și aspect"))
@@ -406,8 +487,7 @@ def run(old_apk, apk):
     tap("Înapoi la datele reale")
     wait("real data stands aside", shows("Nicio strategie"))
     shot("09-romanian")
-    tap("Mai mult")
-    tap("Setări")
+    menu("Mai mult", "Setări")
     tap("Oprește înregistrarea", scrolling=True)
     wait("asks before stopping", shows("Continuă înregistrarea"))
     shot("10-stop")

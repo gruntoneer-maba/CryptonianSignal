@@ -12,6 +12,7 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
+import android.provider.DocumentsContract;
 import android.util.Base64;
 import android.util.Log;
 
@@ -84,6 +85,8 @@ public class EnginePlugin extends Plugin {
         if (Settings.recording(getContext())) {
             RecorderService.start(getContext());  // brings the recorder back if the phone had killed it
         }
+        Context app = getContext().getApplicationContext();
+        workers.execute(() -> Backup.ifDue(app, false));
         notifyListeners("changed", new JSObject());  // a permission may have been given meanwhile
     }
 
@@ -120,6 +123,7 @@ public class EnginePlugin extends Plugin {
             o.put("mailTo", Settings.mailTo(c));
             o.put("mailKey", !Settings.mailKey(c).isEmpty());
             o.put("coinbaseKey", Settings.coinbaseKey(c) != null);
+            o.put("weekly", Backup.state(c));
             o.put("version", BuildConfig.VERSION_NAME);
             o.put("build", BuildConfig.VERSION_CODE);
             o.put("language", Words.phone(c));
@@ -229,6 +233,12 @@ public class EnginePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void checkCoin(PluginCall call) {
+        String coin = call.getString("coin", "");
+        work(call, () -> answer("code", Engine.checkCoin(getContext(), coin)));
+    }
+
+    @PluginMethod
     public void disconnectAccount(PluginCall call) {
         work(call, () -> {
             Engine.disconnectAccount(getContext());
@@ -239,7 +249,7 @@ public class EnginePlugin extends Plugin {
     @PluginMethod
     public void testAlert(PluginCall call) {
         Context words = Words.in(getContext());
-        RecorderService.alert(getContext(), "test", words.getString(R.string.test_title), words.getString(R.string.test_text), false);
+        RecorderService.alert(getContext(), "test", words.getString(R.string.test_title), words.getString(R.string.test_text), false, "");
         call.resolve();
     }
 
@@ -318,6 +328,41 @@ public class EnginePlugin extends Plugin {
                 }
             }
             return answer("saved", to != null);
+        });
+    }
+
+    @PluginMethod
+    public void weeklyOn(PluginCall call) {
+        startActivityForResult(call, new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                .putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents")), "folderChosen");
+    }
+
+    @ActivityCallback
+    private void folderChosen(PluginCall call, ActivityResult r) {
+        Uri folder = chosen(r);
+        if (call == null) {
+            return;
+        }
+        work(call, () -> {
+            if (folder == null) {
+                return answer("chosen", false);
+            }
+            JSObject o = answer("chosen", true);
+            o.put("code", Backup.turnOn(getContext(), folder, call.getString("key", ""), call.getString("salt", ""), call.getInt("rounds", 0)));
+            return o;
+        });
+    }
+
+    @PluginMethod
+    public void weeklyNow(PluginCall call) {
+        work(call, () -> answer("code", Backup.now(getContext())));
+    }
+
+    @PluginMethod
+    public void weeklyOff(PluginCall call) {
+        work(call, () -> {
+            Backup.turnOff(getContext());
+            return new JSObject();
         });
     }
 

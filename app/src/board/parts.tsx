@@ -3,9 +3,11 @@ import type { ComponentChildren } from "preact";
 import { averages, useWidth } from "../charts";
 import { percent, price } from "../format";
 import { code, t } from "../i18n";
+import { Opens } from "../opens";
 
-export function Panel({ title, aside, children, kind = "" }: { title: string; aside?: ComponentChildren; children: ComponentChildren; kind?: string }) {
-  return <section class={"panel " + kind}><header><h2>{title}</h2>{aside && <span class="aside">{aside}</span>}</header>{children}</section>;
+/** With `to`, a tap anywhere on the panel opens that screen. Links and charts inside it keep working. */
+export function Panel({ title, aside, children, kind = "", to }: { title: string; aside?: ComponentChildren; children: ComponentChildren; kind?: string; to?: string | undefined }) {
+  return <section class={"panel " + kind + (to ? " opens" : "")}><header><h2>{to ? <Opens to={to}>{title}</Opens> : title}</h2>{aside && <span class="aside">{aside}</span>}</header>{children}</section>;
 }
 
 const HUES: Record<string, number> = { BTC: 32, ETH: 228, SOL: 272, XRP: 205, ZEC: 44, DOGE: 48, LTC: 215, LINK: 224, AVAX: 356, SUI: 200, HYPE: 164, BNB: 46, NEAR: 150, AAVE: 288, ENA: 240, ADA: 220 };

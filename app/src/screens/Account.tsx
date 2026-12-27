@@ -1,4 +1,5 @@
 /** The owner's own Coinbase account, seen through a key that can only look. */
+import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { fromBase64 } from "../backup";
 import { EngineError, native } from "../engine";
@@ -52,6 +53,9 @@ function Connect({ trouble }: { trouble: string | null }) {
   </>;
 }
 
+/** A coin that has a page of its own opens it. */
+const Row = ({ to, children }: { to: string | null; children: ComponentChildren }) => (to ? <a class="row" href={"#/" + to}>{children}</a> : <div class="row">{children}</div>);
+
 function Shown({ d }: { d: any }) {
   const [asking, setAsking] = useState(false), k = d.known, f = k.futures, missing = k.missing ?? {}, s = d.spot;
   const read = async () => { const { code } = await native.refreshAccount(); changed(); if (code) throw new EngineError(code); };
@@ -82,9 +86,11 @@ function Shown({ d }: { d: any }) {
           {k.cash.filter(([, x]: [string, number]) => seen(x)).map(([currency, x]: [string, number]) => <Fact key={currency} name={`${t("account_cash")}, ${currency}`}>{plain(x)}</Fact>)}
         </Facts>}
         {hidden("cash", "prices", "spot")}
-        {s && (!listed.length ? <p class="quiet">{t("coins_none")}</p> : <ul class="rows">{listed.map((c: any) => <li key={c.coin}><div class="row">
-          <span><b>{c.coin}</b><small>{c.price === null ? t("coin_unpriced", { n: amount(c.amount) }) : t("coin_line", { n: amount(c.amount), price: price(c.price), currency: c.currency })}</small><Ends of={d.ends[c.coin]} /></span>
-          <span>{eur(c.value)}</span></div></li>)}</ul>)}
+        {s && (!listed.length ? <p class="quiet">{t("coins_none")}</p> : <ul class="rows">{listed.map((c: any) => <li key={c.coin}><Row to={d.pairs.includes(c.coin) ? "spot/" + c.coin : null}>
+          <span><b>{c.coin}</b><small>{c.price === null ? t("coin_unpriced", { n: amount(c.amount) }) : t("coin_line", { n: amount(c.amount), price: price(c.price), currency: c.currency })}</small>{d.stops[c.coin] && <small>{t("stops_at", { price: price(d.stops[c.coin].price) })}</small>}<Ends of={d.ends[c.coin]} /></span>
+          <span>{eur(c.value)}</span></Row></li>)}</ul>)}
+        {d.bare.length > 0 && <Notice title={t("stops_bare", { n: d.bare.length })} text={t("stops_bare_text")}><Button onClick={() => go("stops")}>{t("stops_choose")}</Button></Notice>}
+        {!d.bare.length && Object.keys(d.stops).length > 0 && <div class="buttons"><Button onClick={() => go("stops")}>{t("stops")}</Button></div>}
         {s && <p class="quiet">{tiny > 0 && t("coins_tiny", { n: tiny }) + " "}{t("coins_note")}</p>}
       </Section>
       <Section title={t("futures_account")}>
@@ -102,9 +108,9 @@ function Shown({ d }: { d: any }) {
       <Section title={t("account_positions")}>
         {missing.positions ? <Notice kind="warn" title={t("positions_hidden")} text={problem(new EngineError(missing.positions))} />
           : !k.positions?.length ? <p class="quiet">{t("positions_none")}</p>
-          : <ul class="rows">{k.positions.map((p: any) => <li key={p.product}><div class="row">
+          : <ul class="rows">{k.positions.map((p: any) => <li key={p.product}><Row to={p.coin ? "coin/" + p.coin : null}>
               <span><b>{p.coin ?? p.product}</b> <Side d={p.direction} /><small>{t("position_line", { n: plain(p.contracts, 0), entry: price(p.entry), price: price(p.price) })}</small></span>
-              <span>{dollars(p.result, true)}</span></div></li>)}</ul>}
+              <span>{dollars(p.result, true)}</span></Row></li>)}</ul>}
       </Section>
       <Section title={t("account_trades")}>
         <p>{t("account_trades_text", { n: d.from_coinbase })}</p>

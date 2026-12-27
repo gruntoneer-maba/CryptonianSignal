@@ -7,9 +7,9 @@ import { averages, spread, ticks } from "../src/charts";
 import { eur, percent, plain, price, typed } from "../src/format";
 import { code, problem, reason, setLanguage, t, type Key } from "../src/i18n";
 import { en } from "../src/i18n/en";
-import { MANUAL } from "../src/i18n/manual";
+import { MANUAL, SECTIONS } from "../src/i18n/manual";
 import { ro } from "../src/i18n/ro";
-import { plainText } from "../src/screens/plain";
+import { findCoins, plainText, type Found } from "../src/screens/plain";
 
 vi.stubGlobal("document", { documentElement: {} });
 afterEach(() => setLanguage("en", "en"));
@@ -49,6 +49,28 @@ describe("backup", () => {
   });
 });
 
+describe("finding a coin", () => {
+  const coin = (coin: string, name: string, day_usd: number | null, futures = false, spot = true): Found => ({ coin, name, price: 1, change: 0, day_usd, futures, spot, watched: true, ends: null });
+  const rows = [coin("BTC", "Bitcoin", 900, true), coin("BCH", "Bitcoin Cash", 90, true), coin("SOLX", "Solaxy", 70), coin("SOL", "Solana", 60, true), coin("AZ", "Ázure", 5), coin("PAXG", "", null, true, false)];
+  const found = (...a: [string, "all" | "futures" | "spot", "traded" | "name"]) => findCoins(rows, ...a).map((r) => r.coin);
+
+  it("takes the short or the full name, in any case and without accents", () => {
+    expect(found("btc", "all", "traded")).toEqual(["BTC"]);
+    expect(found(" bitcoin  CASH", "all", "traded")).toEqual(["BCH"]);
+    expect(found("azure", "all", "traded")).toEqual(["AZ"]);
+    expect(found("nothing", "all", "traded")).toEqual([]);
+  });
+
+  it("puts the exact short name first, although another coin is traded more", () => expect(found("sol", "all", "traded")).toEqual(["SOL", "SOLX"]));
+
+  it("shows everything when nothing is typed, by trading or by name, for each market", () => {
+    expect(found("", "all", "traded")).toEqual(["BTC", "BCH", "SOLX", "SOL", "AZ", "PAXG"]);
+    expect(found("", "all", "name")).toEqual(["AZ", "BCH", "BTC", "PAXG", "SOL", "SOLX"]);
+    expect(found("", "futures", "traded")).toEqual(["BTC", "BCH", "SOL", "PAXG"]);
+    expect(found("", "spot", "name")).not.toContain("PAXG");
+  });
+});
+
 describe("texts", () => {
   it("name the code when Coinbase does not show something", () => {
     expect(problem(new Error("ACCOUNT_NOT_SHOWN_403"))).toContain("403");
@@ -67,6 +89,11 @@ describe("texts", () => {
   it("have the same manual sections in both languages", () => {
     expect(MANUAL.ro.length).toBe(MANUAL.en.length);
     MANUAL.en.forEach(([, text], i) => expect(MANUAL.ro[i]![1].split("\n").length).toBe(text.split("\n").length));
+  });
+
+  it("open the manual at the section a card means", () => {
+    const titles = { aside: "Why it says stand aside", signals: "The Signals page", reading: "Reading a signal", recording: "Recording" };
+    expect(Object.fromEntries(Object.entries(SECTIONS).map(([k, i]) => [k, MANUAL.en[i]![0]]))).toEqual(titles);
   });
 
   it("exist for every code the engine can send", () => {

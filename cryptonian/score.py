@@ -1,0 +1,81 @@
+"""What became of each spike alert: the result of a purchase two minutes later, sold after an hour or after a day, all costs paid.
+
+This is a record, not a test. It changes no rule and proves nothing about future alerts. To leave the tests alone, whose last
+checks use prices that nobody has looked at yet, it does not count
+- alerts before 1 January 2027: the final check of the spike test ends there;
+- coins that also have a future: their prices belong to the final check of the futures tests, until that has been opened.
+"""
+from __future__ import annotations
+
+from statistics import median
+from typing import Any, Callable, Dict, List, Optional
+
+from . import spot
+from .bars import DAY, HOUR
+from .coinbase import CoinbasePublic, DataError
+from .contracts import CONTRACTS
+from .desk import Desk
+from .spikes import MINUTE, after_costs
+
+FROM = 1_798_761_600           # 2027-01-01 00:00 UTC
+FUTURES_COUNT = False          # may become True only after the futures' final check has been opened
+REACT = 2 * MINUTE             # the time a person needs, as in the spike test
+SPANS = {"hour": HOUR, "day": DAY}
+LATEST = 5 * HOUR              # the newest trade before the sale may be this old, in one request
+GIVE_UP = 3 * DAY
+FEW = 30
+
+
+def left_out(s: Dict[str, Any]) -> Optional[str]:
+    return "BEFORE" if s["ts"] < FROM else "FUTURE" if s["coin"] in CONTRACTS and not FUTURES_COUNT else None
+
+
+def bought_at(s: Dict[str, Any]) -> int:
+    """The first whole minute that begins two minutes after the alert or later."""
+    return -(-int(s["ts"] + REACT) // MINUTE) * MINUTE
+
+
+def update(desk: Desk, source: CoinbasePublic, now: int, deadline: Callable[[], bool]) -> None:
+    """Called after each round of recording. Each price is asked for once it exists, and then kept."""
+    failures = 0
+    for s in desk.spikes(max(FROM, now - DAY - GIVE_UP - HOUR), 500):
+        if left_out(s):
+            continue
+        x, buy, before = dict(s.get("score") or {}), bought_at(s), s.get("score")
+        try:
+            if "buy" not in x and now >= buy + 10 * MINUTE:
+                bars = source.minutes(s["coin"] + "-USD", buy, buy + 9 * MINUTE)
+                x["buy"] = next((b.open for b in bars if b.start >= buy), None)      # None: nobody traded for ten minutes
+            for name, span in SPANS.items():
+                if x.get("buy") and name not in x and now >= buy + span + 2 * MINUTE:
+                    end = buy + span
+                    bars = [b for b in source.minutes(s["coin"] + "-USD", max(buy, end - LATEST), end) if b.start + MINUTE <= end]
+                    x[name] = bars[-1].close if bars else None
+        except DataError as e:
+            failures += 1
+            desk.log(now, s["coin"], "SPIKE_NOT_SCORED", str(e))
+        if x != (before or {}):
+            desk.score_spike(s["id"], x)
+        if failures >= 3 or deadline():
+            break
+
+
+def results(desk: Desk, s: Dict[str, Any], fee: float) -> Dict[str, Optional[float]]:
+    x = s.get("score") or {}
+    book = s["cost"] if s.get("cost") is not None else (desk.get("spot.costs", {}).get(s["coin"]) or {}).get("share")
+    return {k: after_costs(x[k] / x["buy"] - 1, book, fee) if x.get("buy") and x.get(k) and book is not None else None for k in SPANS}
+
+
+def view(desk: Desk, now: int) -> Dict[str, Any]:
+    fee, rows = spot.fee(desk), []
+    for s in desk.spikes(now - 400 * DAY, 500):
+        why, r, x = left_out(s), results(desk, s, fee["share"]), s.get("score") or {}
+        lost = why is None and ("buy" in x and not x["buy"] or any(k in x and r[k] is None for k in SPANS) or not all(k in x for k in SPANS) and now > bought_at(s) + DAY + GIVE_UP)
+        rows.append({"id": s["id"], "coin": s["coin"], "ts": s["ts"], "rise": s["rise"], "why": why or ("NO_PRICE" if lost else None if all(r[k] is not None for k in SPANS) else "WAITS"), **r})
+
+    def total(k: str) -> Dict[str, Any]:
+        all_: List[float] = [r[k] for r in rows if r[k] is not None]
+        return {"n": len(all_), "mean": sum(all_) / len(all_) if all_ else None, "middle": median(all_) if all_ else None, "gained": sum(v > 0 for v in all_), "worst": min(all_, default=None)}
+
+    return {"rows": rows[:100], "hour": total("hour"), "day": total("day"), "no_price": sum(r["why"] == "NO_PRICE" for r in rows), "before": sum(r["why"] == "BEFORE" for r in rows),
+            "futures": sum(r["why"] == "FUTURE" for r in rows), "from": FROM, "few": FEW, "fee": fee, "react": REACT, "now": now}

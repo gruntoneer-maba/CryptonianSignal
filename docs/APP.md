@@ -1,7 +1,7 @@
 # The Android app
 
 One app that records the market, runs the approved strategies on the phone and sends alerts to the phone and by
-email. It never places an order. If you like, it reads your own Coinbase account with a key that may only view.
+email. It also watches spot coins for spikes and follows a few ideas on paper. It never places an order. If you like, it reads your own Coinbase account with a key that may only view.
 
 **It says stand aside until a strategy has passed.** `cryptonian/approved.py` lists the strategies that have passed
 the [approved rules](PHASE2_PROTOCOL.md) on real prices. The list is empty, and no strategy or benchmark touches
@@ -30,10 +30,29 @@ cryptonian/ the engine: Python, copied into the app unchanged by Chaquopy
 
 It looks like a trading desk: dark panels, a price ticker, candles, a ring and an orbit of coins. Every figure comes from
 the engine. The 48 spokes of the ring are BTC's last 48 hourly moves, the coins show their last 24 hours, and the needle
-moves only when there is a signal you may follow. The threads between them are decoration. Nothing on it is a forecast
+moves only when there is a signal you may follow. The threads between them and the slow ripple are decoration. Nothing on it is a forecast
 or a probability. A stamp at the top says "Paper only", or "Simulation" when the prices are made up. Movement stops
 off screen, when the phone asks for less motion, with the switch in Settings, or by itself on a phone that draws fewer
 than 25 pictures a second.
+
+## Signals, risk and the two markets
+
+The Signals page has a tab for futures and one for spot. A future can be long or short with borrowed money. A coin can only be bought
+and sold. The spot tab is empty by rule until a way of trading spot has passed a test: spikes and ideas are kept out of it.
+The risk is added up across both, with one figure for all coins falling 10% at once. It uses the coins that Coinbase reports, or those in the journal
+if they are worth more.
+
+Every card on these tabs and on the first screen that has a page behind it shows a › and opens that page wherever it is tapped. The magnifying
+glass finds a coin among all dollar pairs and the 24 futures. The hourly list keeps every pair for that, also those too thin to be watched. Their
+pages say so. There is no order by the day's rise, because that invites chasing.
+
+## Check before you buy
+
+`buycheck.py` reads one coin's order book and 30 days of hourly candles when the page opens, and then answers for any amount and stop without asking again.
+It lists reasons against, in two groups. Stop: the account can't trade the coin, Coinbase will stop trading it, a loss limit is in force, buyers within 1% of the
+price want less than the amount, or the amount is above the owner's limits at that stop. Think again: selling is costly (fewer than ten times the amount wanted within
+1%, over 0.5% lost to the book, or under $250,000 traded a day), it rose 10% in a day or 25% in a week, the stop is closer than the coin's normal daily range, it is new, or
+it takes limit orders only. These lines are judgement, not test results, and the page never says that buying is a good idea.
 
 ## Alerts
 
@@ -43,6 +62,8 @@ than 25 pictures a second.
 | Your limits | A daily, weekly or 10% loss limit is reached |
 | Your open trade | Funding is expensive, margin went up, or the weekly closure is near |
 | Spike | A spot coin jumps, see below. News, not a signal |
+| Stop of a coin you own | A coin in the connected Coinbase account traded at or below the price you chose. Checked every ten minutes, and live while the spike alerts are on |
+| No stop alert | A new coin worth more than €1 appears in that account. Asked once |
 | Your spot coin | The price reaches your target or stop, turns back from its high, or the hour is over |
 | Recording stalled | Nothing saved for 45 minutes |
 
@@ -73,6 +94,9 @@ and is not in the backup. A dead phone can't send anything, so silence is report
   measured. "Only on Wi-Fi" is a choice on the same screen.
 - **How fast it is.** The practice alert goes the same way as a real one and measures the time from a planned moment to
   the notification. The emulator test does this in Android's deep sleep. A real phone can be slower.
+- **Scorecard.** `score.py` notes what a purchase two minutes after each alert was worth after an hour and after a day, costs
+  paid. It is a record, not a test. It never looks up alerts before 1 January 2027 or coins that also have a future, because
+  the final checks of the spike and futures tests need prices nobody has looked at.
 - **Why there was no alert.** The spike screen lists the day's largest rises among all dollar coins, watched or not, each
   with the alert it caused or the reason that there was none. The first screen says whether the watch is running.
 - **Coins that Coinbase will stop trading** carry a warning with the date in the lists, on the account screen and in a
@@ -80,6 +104,21 @@ and is not in the backup. A dead phone can't send anything, so silence is report
   every six hours. The `limit_only` mark is not used for this, because Coinbase also sets it for other reasons.
 - **After you buy.** The app can't see spot purchases. You enter one, choose one of four exit rules, and get an alert when
   it is reached. These rules are not tested either. The budget for spot and the risk limit cap the suggested amount.
+
+## Ideas
+
+**Opinions, not signals, and not tested.** The Ideas page says for each coin what it does, why it could succeed, the strongest
+argument against it, what to watch, and where that comes from.
+
+- **The texts** are in [`cryptonian/ideas.json`](../cryptonian/ideas.json), in English and Romanian. An AI writes them from public sources. The app
+  carries a copy and looks once a day for a newer one in this repository. `ideas.py` accepts only plain texts and https links.
+  The aim is to renew them about once a week. After 14 days without news, the page says that they are old.
+- **On paper.** Each coin gets the same made-up $100 at the first price traded at or after its `follow` time. The result is what
+  selling now would leave after both fees and the order book, next to bitcoin bought at the same moments and to cash. The phone reads the prices
+  itself, so this repository holds none.
+- **No second chances.** A start never moves, and a coin stays in the count when its text is removed. When you edit the file, raise `updated`,
+  and never set `follow` to a time that has passed.
+- A handful of coins over a few weeks proves nothing. The first look back is after 28 days.
 
 ## Your Coinbase account
 
@@ -117,15 +156,18 @@ trading during a loss limit, going over the spot budget.
 ## Data
 
 Everything stays on the phone: `market.sqlite` holds the recording, `signals.sqlite` the settings, journal, candles
-and alerts. The app contacts Coinbase for public prices and, if you connect it, your own account. It contacts resend.com and healthchecks.io if you set them up, and
-nothing else. The backup holds settings and journal, encrypted with AES-256-GCM and a key derived from your password
+and alerts. The app contacts Coinbase for public prices and notices and, if you connect it, your own account. Once a day it reads the texts of the Ideas page from
+raw.githubusercontent.com. It contacts resend.com and healthchecks.io if you set them up, and nothing else. The backup holds settings, journal and stop alerts, encrypted with AES-256-GCM and a key derived from your password
 (PBKDF2, 600,000 rounds). The email key and the Coinbase key are not in it. A forgotten password can't be recovered.
+
+The weekly backup (`Backup.java`) writes the same file into a folder you choose, reads it back and keeps the last four. The phone
+stores the key made from the password, encrypted by Android, never the password. It runs after a recording round between 9:00
+and 21:00, or when the app is opened. A failure gives one notification and is tried again after six hours.
 
 ## Not there yet
 
-- Automatic weekly backup. For now it is a button.
 - A warning before a contract expires. These contracts expire in December 2030.
-- Live paper results. They start when a strategy is approved.
+- Paper results of strategies. They start when a strategy is approved.
 
 ## Build
 

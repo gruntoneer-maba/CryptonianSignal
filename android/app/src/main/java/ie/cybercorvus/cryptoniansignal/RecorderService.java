@@ -129,9 +129,10 @@ public class RecorderService extends Service {
                 JSONArray found = Engine.look(c);
                 for (int i = 0; i < found.length(); i++) {
                     JSONObject a = found.getJSONObject(i);
-                    alert(c, a.getString("key"), a.getString("title"), a.getString("body"), a.getBoolean("quiet"));
+                    alert(c, a.getString("key"), a.getString("title"), a.getString("body"), a.getBoolean("quiet"), a.optString("route"));
                 }
                 Log.i(TAG, "look finished, new alerts: " + found.length());
+                Backup.ifDue(c, true);
             } catch (Exception | LinkageError e) {
                 Log.e(TAG, "look failed", e);
             } finally {
@@ -144,10 +145,10 @@ public class RecorderService extends Service {
         }, "look").start();
     }
 
-    static void alert(Context c, String key, String title, String text, boolean quiet) {
+    static void alert(Context c, String key, String title, String text, boolean quiet, String route) {
         c.getSystemService(NotificationManager.class).notify(key, ALERT, build(c, quiet ? "alerts_quiet" : "alerts",
                 quiet ? R.string.channel_alerts_quiet : R.string.channel_alerts, quiet ? NotificationManager.IMPORTANCE_LOW : NotificationManager.IMPORTANCE_HIGH,
-                title, text, "").setStyle(new Notification.BigTextStyle().bigText(text)).setShowWhen(true).setAutoCancel(true).build());
+                title, text, route).setStyle(new Notification.BigTextStyle().bigText(text)).setShowWhen(true).setAutoCancel(true).build());
     }
 
     /** A spike, or a reason to sell a coin the owner bought. It opens its own screen, and has a sound of its own in Android's settings. */
