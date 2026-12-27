@@ -36,7 +36,7 @@ PAPER_NEEDS = {"days": 56, "signals": 30}
 IDEAS = ("A-trend", "B-breakout", "C-pullback", "D-crowded", "E-basis", "F-squeeze")
 
 
-NO_MARKET = ("settings", "change", "backup", "restore", "forget", "own_account", "journal_note", "spot_market", "ideas", "spikes", "practise")  # these must answer at once
+NO_MARKET = ("settings", "change", "backup", "restore", "forget", "own_account", "journal_note", "spot_market", "search", "ideas", "spikes", "practise")  # these must answer at once
 SPOT_TRADE = ("spot_plan", "spot_buy")   # and these soon
 
 
@@ -300,6 +300,7 @@ def coin(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str,
     row = next((r for r in market(s, desk, recording, a)["rows"] if r["coin"] == name), None)
     since = s.clock - 14 * DAY
     out: Dict[str, Any] = {"label": s.label, "coin": name, "row": row, "size": CONTRACTS[name].size, "tick": CONTRACTS[name].tick,
+                           "spot": name in spot.every(desk),
                            "candles": [list(b) for b in _bars(s, name, 20)],
                            "funding": [[t, r] for t, r in sorted(s.funding.get(name, {}).items()) if t >= since],
                            "open_interest": [], "basis": [], "margin": None, "problems": []}
@@ -496,10 +497,10 @@ def own_account(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Di
     known, fx = desk.get("account"), desk.get("eurusd")
     if not known:
         return {"known": None}
-    rate = fx["rate"] if fx else None
+    rate, pairs = fx["rate"] if fx else None, spot.every(desk)
     whole = known.get("ts") and "futures" not in known["missing"]      # without the futures account the total would be too low
     equity, spot_ = own.equity_eur(known.get("cash"), known.get("futures"), rate) if whole else None, own.spot_eur(known, rate)
-    return {"known": known, "eurusd": rate, "spot": spot_, "ends": spot.ends(desk), "equity_eur": equity, "size_eur": own.size_eur(equity, spot_),
+    return {"known": known, "eurusd": rate, "spot": spot_, "pairs": [c["coin"] for c in (spot_ or {"coins": []})["coins"] if c["coin"] in pairs], "ends": spot.ends(desk), "equity_eur": equity, "size_eur": own.size_eur(equity, spot_),
             "total_eur": None if equity is None or spot_ is None else equity + sum(c["value"] or 0.0 for c in spot_["coins"]),
             "setting_eur": desk.settings(s.clock)["equity_eur"], "from_coinbase": sum(1 for e in desk.entries() if e.get("coinbase"))}
 
@@ -514,6 +515,19 @@ def spot_market(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Di
         rows.append(dict(c, ends=last.get(c["coin"]), book=book, even=None if book is None else break_even(book, fee["share"]), sold_in=spot.sold_in(desk, c["coin"]),
                          dear=book is not None and book > spot.DEAR, unknown=book is None))
     return {"label": REAL, "ts": known and known["ts"], "rows": rows, "fee": fee, "size": spot.TRIAL_USD, "least_day_usd": RULES.least_day_usd}
+
+
+def search(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    """Every coin that has a page: all dollar pairs, however quiet, and the futures."""
+    known, last = spot.every(desk), spot.ends(desk)
+    watched = {c["coin"] for c in (desk.get("spot.list") or {"coins": []})["coins"]}
+    rows = [{**{k: c[k] for k in ("coin", "name", "price", "change", "day_usd")}, "futures": coin in CONTRACTS, "spot": True, "watched": coin in watched, "ends": last.get(coin)}
+            for coin, c in known.items()]
+    for coin, contract in CONTRACTS.items():
+        if coin not in known:
+            x = recording.db.execute("SELECT last FROM snapshots WHERE product_id=? ORDER BY ts DESC LIMIT 1", (contract.product_id,)).fetchone()
+            rows.append({"coin": coin, "name": "", "price": x[0] if x else None, "change": None, "day_usd": None, "futures": True, "spot": False, "watched": False, "ends": None})
+    return {"label": REAL, "ts": (desk.get("spot.all") or {}).get("ts"), "rows": rows}
 
 
 def spikes(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
@@ -545,7 +559,8 @@ def practise(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[
 def spot_plan(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
     """What a purchase of this coin would risk and cost, before the owner writes it down."""
     name = a.get("coin")
-    c = next((x for x in (desk.get("spot.list") or {"coins": []})["coins"] if x["coin"] == name), None)
+    listed = next((x for x in (desk.get("spot.list") or {"coins": []})["coins"] if x["coin"] == name), None)
+    c = listed or spot.every(desk).get(name)
     seen = next((x for x in desk.spikes(s.clock - 30 * DAY, 500) if x["coin"] == name and a.get("spike") in (None, x["id"])), None)
     if not c and not seen:
         raise Refused("NO_SUCH_COIN")
@@ -553,7 +568,7 @@ def spot_plan(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict
     book = seen["cost"] if seen and seen["cost"] is not None else (desk.get("spot.costs", {}).get(name) or {}).get("share")
     exits = {k: dict(v._asdict(), loss=-after_costs(first_stop(1.0, v) - 1, book or 0.0, fee["share"]), most={m: spot.most(desk, s.clock, m, book or 0.0, k) for m in ("paper", "real")})
              for k, v in EXITS.items()}
-    return {"coin": name, "ends": spot.ends(desk).get(name), "row": c, "spike": seen, "book": book, "even": break_even(book or 0.0, fee["share"]), "fee": fee, "sold_in": spot.sold_in(desk, name), "exits": exits,
+    return {"coin": name, "watched": listed is not None, "least_day_usd": RULES.least_day_usd, "futures": name in CONTRACTS, "ends": spot.ends(desk).get(name), "row": c, "spike": seen, "book": book, "even": break_even(book or 0.0, fee["share"]), "fee": fee, "sold_in": spot.sold_in(desk, name), "exits": exits,
             "exit": settings["spike_exit"], "budget": settings["spot_budget_usd"], "halt": {m: guard(s, desk, m)[0] for m in ("paper", "real")}, "read_only": s.journal is not None}
 
 
@@ -612,7 +627,7 @@ def forget(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[st
 
 VIEWS: Dict[str, Callable[[Scene, Desk, Store, Dict[str, Any]], Dict[str, Any]]] = {f.__name__: f for f in (
     today, board, signals, signal, market, coin, calculate, strategies, performance, journal, journal_add, journal_stop, journal_note, journal_close,
-    journal_delete, own_account, spot_market, ideas, spikes, practise, spot_plan, spot_buy,
+    journal_delete, own_account, spot_market, search, ideas, spikes, practise, spot_plan, spot_buy,
     reviewed, settings, change, backup, restore, forget)}
 
 

@@ -16,7 +16,7 @@ export function Signals({ on }: { on: Side }) {
     <Loaded of={view}>{(d) => {
       const side = d[on], signals = side.signals as any[], usable = signals.filter((s) => s.action === "EXIT" || !blockedFor(s, values.equity_eur));
       return <>
-        <Panel title={t(on)} kind={"verdict-panel " + (usable.length ? "live" : "aside-now")}>
+        <Panel title={t(on)} kind={"verdict-panel " + (usable.length ? "live" : "aside-now")} to={signals.length ? undefined : on === "futures" ? "help/aside" : "help/signals"}>
           <p class="big">{t(usable.length ? "signals_now" : "stand_aside")}</p>
           {side.stand_aside && !usable.length && <p>{code("why_", side.stand_aside)}</p>}
           {signals.length > 0 && <ul class="rows">{signals.map((s) => <li key={s.key}><SignalRow s={s} equity={values.equity_eur} /></li>)}</ul>}
@@ -24,14 +24,15 @@ export function Signals({ on }: { on: Side }) {
 
         {on === "futures" && <>
           <Facts>
-            <Fact name={t("r_next")}>{clock(side.next_check)}</Fact>
-            <Fact name={t("days_title")}>{t("ideas_of", { n: Math.min(side.days, side.days_needed), all: side.days_needed })}</Fact>
+            <Fact name={t("r_next")} to="market">{clock(side.next_check)}</Fact>
+            <Fact name={t("days_title")} to="help/recording">{t("ideas_of", { n: Math.min(side.days, side.days_needed), all: side.days_needed })}</Fact>
           </Facts>
-          <Section title={t("circuit_title")}><Circuit rows={side.steps} /><p class="quiet">{t("circuit_text")}</p></Section>
+          <Panel title={t("circuit_title")} to="strategies"><Circuit rows={side.steps} /><p class="caption">{t("circuit_text")}</p></Panel>
         </>}
-        {on === "spot" && <p>{t("spot_not_here")} <a href="#/spikes">{t("spikes")}</a>, <a href="#/ideas">{t("ideas")}</a></p>}
+        {on === "spot" && <><p>{t("spot_not_here")}</p>
+          <ul class="rows">{([["spot", "spot_all_coins"], ["spikes", "spikes"], ["ideas", "ideas"]] as const).map(([to, name]) => <li key={to}><a class="row" href={"#/" + to}><b>{t(name)}</b><span aria-hidden="true">›</span></a></li>)}</ul></>}
 
-        <Section title={t("tells_title")}><ul class="tells">{TELLS[on].map((k) => <li key={k}>{t(k)}</li>)}</ul></Section>
+        <Panel title={t("tells_title")} to={on === "futures" ? "help/reading" : "help/signals"}><ul class="tells">{TELLS[on].map((k) => <li key={k}>{t(k)}</li>)}</ul></Panel>
         {on === "futures" && <div class="buttons"><Button onClick={() => go("calculator")}>{t("calculator")}</Button></div>}
 
         <Section title={t("risk_both")}><p class="quiet">{t("risk_both_text")}</p><div class="columns">{d.accounts.map((a: any) => <Account key={a.money} a={a} />)}</div></Section>

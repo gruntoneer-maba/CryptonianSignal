@@ -42,6 +42,10 @@ and sold. The spot tab is empty by rule until a way of trading spot has passed a
 The risk is added up across both, with one figure for all coins falling 10% at once. It uses the coins that Coinbase reports, or those in the journal
 if they are worth more.
 
+Every card on these tabs and on the first screen that has a page behind it shows a › and opens that page wherever it is tapped. The magnifying
+glass finds a coin among all dollar pairs and the 24 futures. The hourly list keeps every pair for that, also those too thin to be watched. Their
+pages say so. There is no order by the day's rise, because that invites chasing.
+
 ## Alerts
 
 | Alert | When |

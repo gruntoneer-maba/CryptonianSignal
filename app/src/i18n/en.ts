@@ -173,6 +173,13 @@ export const en = {
   terms: "Not financial advice. Futures can lose more than you expect, and quickly. Small coins can fall to nothing. The app never places orders. It accepts only a Coinbase key that can do nothing but view.",
   libraries_text: "Python (PSF licence), Chaquopy (MIT), Capacitor (MIT), AndroidX (Apache 2.0), Preact (MIT), Atkinson Hyperlegible Next and JetBrains Mono (SIL OFL 1.1), certifi (MPL 2.0), OpenSSL (Apache 2.0), SQLite (public domain), websockets (BSD 3-Clause), tzdata (Apache 2.0).",
   // help
+  // Finding a coin
+  search: "Find a coin", coin_search: "Name or short name", coin_search_note: "For example BTC, or bitcoin", coin_where: "Where it trades", coin_all: "All", coin_sort: "Order", sort_traded: "Most traded", sort_name: "A to Z",
+  coin_found: "Coins: {n}", coin_none: "No coin has this name at Coinbase, or it can't be bought with dollars there.", coin_more: "Show {n} more", coin_traded: "{usd} traded a day", coin_thin: "Thinly traded: {usd} a day",
+  coin_waiting: "The list of spot coins isn't here yet", coin_waiting_text: "It comes with the next recording round, within ten minutes. The futures are below.",
+  coin_text: "Every coin that trades in dollars on Coinbase, and the 24 futures. Stablecoins and wrapped coins are left out. Being on this list is no reason to buy.",
+  coin_future: "Futures contract", thin_title: "Thinly traded, not watched", thin_text: "Only {usd} was traded in a day. The app watches coins from {least}. You may not find a buyer at a fair price when you want to sell, and no spike alert will come.",
+  at_least: "at least {x}", spot_all_coins: "Spot coins and their costs",
   help_search: "Search the manual", help_none: "Nothing found. Try another word.",
   // welcome
   welcome_1: "It mostly says stand aside", welcome_1_text: "No strategy has passed its test on real prices. Until one does, the app gives no trade signals. Spike alerts are news, and the Ideas page holds untested opinions. Neither tells you to buy.",
