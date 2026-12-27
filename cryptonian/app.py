@@ -473,7 +473,9 @@ def own_account(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Di
         return {"known": None}
     rate = fx["rate"] if fx else None
     whole = known.get("ts") and "futures" not in known["missing"]      # without the futures account the total would be too low
-    return {"known": known, "eurusd": rate, "equity_eur": own.equity_eur(known.get("cash"), known.get("futures"), rate) if whole else None,
+    equity, spot_ = own.equity_eur(known.get("cash"), known.get("futures"), rate) if whole else None, own.spot_eur(known, rate)
+    return {"known": known, "eurusd": rate, "spot": spot_, "equity_eur": equity, "size_eur": own.size_eur(equity, spot_),
+            "total_eur": None if equity is None or spot_ is None else equity + sum(c["value"] or 0.0 for c in spot_["coins"]),
             "setting_eur": desk.settings(s.clock)["equity_eur"], "from_coinbase": sum(1 for e in desk.entries() if e.get("coinbase"))}
 
 

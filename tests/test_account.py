@@ -33,6 +33,7 @@ class Bank:
                          {"currency": "BTC", "available_balance": {"value": "0.5", "currency": "BTC"}},
                          {"currency": "USD", "platform": "ACCOUNT_PLATFORM_CFM_CONSUMER", "available_balance": usd(90)}]
         self.balance = {"cfm_usd_balance": usd(90), "unrealized_pnl": usd(-2.5), "initial_margin": usd(20), "available_margin": usd(70), "liquidation_buffer_amount": usd(60)}
+        self.prices = {"BTC-USD": "50000", "BTC-EUR": "39000"}
         self.held, self.rows, self.fail, self.calls, self.proof_before = [], [], {}, [], None
 
     def trade(self, product, ts, side, size, price, fee=0.1, order=None, **kw):
@@ -60,6 +61,9 @@ class Bank:
         if path == "transaction_summary":
             return {"fee_tier": {"taker_fee_rate": "0.006", "maker_fee_rate": "0.004"}}
         if path == "products":
+            pairs = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query).get("product_ids")
+            if pairs:
+                return {"products": [{"product_id": k, "price": v} for k, v in self.prices.items() if k in pairs]}
             assert q == {"product_type": "SPOT", "get_tradability_status": "true"}
             return {"products": [{"base_currency_id": c, "quote_currency_id": q, "view_only": v} for c, q, v in (
                 ("PEPE", "USD", True), ("PEPE", "USDC", False), ("DOGE", "USD", True), ("DOGE", "USDC", True), ("SOL", "GBP", False), ("SOL", "EUR", False), ("SOL", "USDC", False))]}
@@ -139,6 +143,66 @@ def test_cash_and_futures_are_added_in_euros_and_coins_are_not(stores, bank, fil
     r = filled("own_account")
     assert r["known"]["cash"] == [["EUR", 125.0], ["USDC", 10.0]] and r["known"]["futures"]["cash"] == 90.0 and r["known"]["missing"] == {}
     assert r["equity_eur"] == pytest.approx(125 + (10 + 90 - 2.5) / 1.25)       # the futures wallet is not counted twice
+
+
+def coin(name, amount, hold=0):
+    return {"currency": name, "platform": "ACCOUNT_PLATFORM_CONSUMER", "available_balance": {"value": str(amount), "currency": name}, "hold": {"value": str(hold), "currency": name}}
+
+
+def test_spot_coins_are_shown_at_the_last_price_and_added_up(stores, bank, filled):  # noqa: F811
+    bank.accounts += [coin("SOL", 2, hold=1), coin("ONLYEUR", 10), coin("SHIB", "0")]
+    bank.prices.update({"SOL-USD": "100", "ONLYEUR-EUR": "3", "ONLYEUR-GBP": "9"})
+    assert update(stores, bank) == ""
+    s = filled("own_account")["spot"]
+    assert [(c["coin"], c["amount"], c["price"], c["currency"]) for c in s["coins"]] == [("BTC", 0.5, 50000.0, "USD"), ("SOL", 3.0, 100.0, "USD"), ("ONLYEUR", 10.0, 3.0, "EUR")]
+    assert [c["value"] for c in s["coins"]] == pytest.approx([20000, 240, 30])
+    assert s["whole"] and s["total"] == pytest.approx(20270 + 125 + 10 / 1.25)
+    r = filled("own_account")
+    assert r["equity_eur"] == pytest.approx(203) and r["total_eur"] == pytest.approx(203 + 20270)
+    assert r["size_eur"] is None                               # the cash alone would be far too low a size for this account
+
+
+def test_the_cash_is_suggested_as_the_account_size_only_without_real_money_in_coins(stores, bank, filled):  # noqa: F811
+    bank.accounts[2] = coin("BTC", 0.0001)
+    assert update(stores, bank) == "" and filled("own_account")["size_eur"] == pytest.approx(203)
+    bank.accounts.append(coin("ODD", 5))                       # of unknown value
+    assert update(stores, bank) == "" and filled("own_account")["size_eur"] is None
+
+
+def test_a_coin_without_a_price_is_listed_but_not_guessed(stores, bank, filled):  # noqa: F811
+    bank.accounts += [coin("ODD", 7), coin("EMPTY", 1)]
+    bank.prices["EMPTY-USD"] = ""
+    assert update(stores, bank) == ""
+    s = filled("own_account")["spot"]
+    assert [(c["coin"], c["value"]) for c in s["coins"]] == [("BTC", pytest.approx(20000)), ("EMPTY", None), ("ODD", None)]
+    assert not s["whole"] and s["total"] == pytest.approx(20000 + 133)
+
+
+def test_without_prices_the_coins_still_appear_and_without_the_account_nothing_does(stores, bank, filled):  # noqa: F811
+    bank.fail = {"products": http(403)}
+    assert update(stores, bank) == ""
+    r = filled("own_account")
+    assert r["known"]["missing"]["prices"] == "ACCOUNT_NOT_SHOWN_403" and r["spot"]["coins"][0]["amount"] == 0.5 and not r["spot"]["whole"]
+    bank.fail = {"accounts": http(403)}
+    assert update(stores, bank) == ""
+    r = filled("own_account")
+    assert r["known"]["missing"]["cash"] == "ACCOUNT_NOT_SHOWN_403" and r["spot"] is None and "prices" not in r["known"]["missing"]
+
+
+def test_many_coins_are_priced_in_several_requests(stores, bank, filled):  # noqa: F811
+    bank.accounts += [coin("C%d" % i, 1) for i in range(120)]
+    bank.prices.update({"C%d-USD" % i: "1.25" for i in range(120)})
+    assert update(stores, bank) == ""
+    s = filled("own_account")["spot"]
+    assert s["whole"] and len(s["coins"]) == 121 and s["total"] == pytest.approx(20000 + 133 + 120)
+
+
+def test_an_account_read_by_an_older_version_has_no_coins_yet(stores, bank, filled):  # noqa: F811
+    assert update(stores, bank) == ""
+    old = stores[1].get("account")
+    del old["coins"]
+    stores[1].put("account", old)
+    assert filled("own_account")["spot"] is None
 
 
 def test_what_coinbase_does_not_show_is_reported_and_the_rest_still_arrives(stores, bank, filled):  # noqa: F811
@@ -354,14 +418,14 @@ def test_the_account_says_once_a_day_what_it_may_trade_in_spot_and_for_which_fee
     assert spot.fee(desk) == {"share": 0.006, "own": True}
     assert spot.sold_in(desk, "PEPE") == ["USDC"] and spot.sold_in(desk, "SOL") == ["EUR", "USDC"] and not spot.tradable(desk, "DOGE")
     bank.calls.clear()
-    assert update(stores, bank, NOW + HOUR) == "" and "products" not in bank.calls and spot.fee(desk)["own"]
-    assert update(stores, bank, NOW + DAY) == "" and "products" in bank.calls
+    assert update(stores, bank, NOW + HOUR) == "" and "transaction_summary" not in bank.calls and spot.fee(desk)["own"]
+    assert update(stores, bank, NOW + DAY) == "" and "transaction_summary" in bank.calls
 
 
 def test_when_the_spot_rights_are_hidden_the_rest_still_arrives_and_it_asks_again(stores, bank):
     bank.fail = {"products": http(403)}
     assert update(stores, bank) == ""
     known = stores[1].get("account")
-    assert known["missing"] == {"spot": "ACCOUNT_NOT_SHOWN_403"} and known["cash"] and spot.fee(stores[1])["own"] and spot.tradable(stores[1], "DOGE")
+    assert known["missing"] == {"spot": "ACCOUNT_NOT_SHOWN_403", "prices": "ACCOUNT_NOT_SHOWN_403"} and known["cash"] and spot.fee(stores[1])["own"] and spot.tradable(stores[1], "DOGE")
     bank.fail = {}
     assert update(stores, bank, NOW + HOUR) == "" and stores[1].get("account")["missing"] == {} and not spot.tradable(stores[1], "DOGE")

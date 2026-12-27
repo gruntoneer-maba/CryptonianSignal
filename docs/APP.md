@@ -78,8 +78,8 @@ and is not in the backup. A dead phone can't send anything, so silence is report
 
 ## Your Coinbase account
 
-Optional, on the "Coinbase account" screen. Once an hour the app reads cash, open positions and futures trades, and
-puts each trade in the journal as real. Once a day it reads your spot fee and which spot coins you may trade. The key stays on the Java side (`CoinbaseKey.java`), encrypted by the Android
+Optional, on the "Coinbase account" screen. Once an hour, and when you open the screen, the app reads cash, spot coins with their
+last price, open positions and futures trades, and puts each trade in the journal as real. Once a day it reads your spot fee and which spot coins you may trade. The key stays on the Java side (`CoinbaseKey.java`), encrypted by the Android
 Keystore. It signs a token for one address at a time, and only for GET on these seven:
 
 `key_permissions`, `accounts`, `cfm/balance_summary`, `cfm/positions`, `orders/historical/fills`, `products`,
@@ -93,6 +93,10 @@ Keystore. It signs a token for one address at a time, and only for GET on these 
 - **What Coinbase doesn't show is marked as not shown.** Whether these addresses answer for a futures account in Ireland
   is not documented, and older trades may need extra confirmation that a key can't give. The
   tests use a stand-in for Coinbase with made-up accounts.
+- **Spot coins are shown at the last Coinbase price** in dollars, or in euros if there is no dollar price. A coin
+  without a price is listed but not counted. They are not part of the account size that limits the risk, and the
+  app suggests no size while more than 5% of the money is in coins. Coinbase does
+  not say whether staked or lent coins are in its list, so the screen says that they may be missing.
 - Trades from before the connection count in the results, not in the loss limits.
 
 The key must be made with the ECDSA algorithm at
