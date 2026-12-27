@@ -98,6 +98,26 @@ def test_a_purchase_is_written_down_with_its_stop_and_its_risk(ready, desk):
     assert paper["open"] == 1 and paper["leverage"] == 0 and paper["risk_eur"] == pytest.approx(1.5 / 1.25)
 
 
+def test_futures_and_spot_risk_are_shown_apart_and_added_up(ready, desk):
+    buy(ready, usd=30.0)
+    future = dict(kind="taken", money="paper", coin="ETH", direction=1, contracts=2, entry=2_000.0, stop=1_950.0, signal="s")
+    ready("journal_add", entry=future)
+    a = ready("today")["accounts"][0]
+    assert a["parts"]["spot"] == {"open": 1, "risk_eur": pytest.approx(1.5 / 1.25)} and a["parts"]["futures"] == {"open": 1, "risk_eur": pytest.approx(10 / 1.25)}
+    assert a["risk_eur"] == pytest.approx(11.5 / 1.25) and a["coins_eur"] == pytest.approx(30 / 1.25)
+    assert a["fall_eur"] == pytest.approx(0.1 * (30 + 400) / 1.25)                    # both fall at once
+    ready("journal_add", entry=dict(future, direction=-1, contracts=4, stop=2_050.0))
+    assert ready("today")["accounts"][0]["fall_eur"] == pytest.approx(0.1 * (30 + 400 - 800) / 1.25)      # shorts work the other way
+
+
+def test_coins_that_coinbase_reports_count_once(ready, desk):
+    buy(ready, usd=30.0, money="real")
+    assert ready("today")["accounts"][1]["coins_eur"] == pytest.approx(30 / 1.25)
+    coins = [{"coin": "PEPE", "amount": 1.0, "price": 100.0, "currency": "USD"}, {"coin": "ODD", "amount": 5.0, "price": None, "currency": None}]
+    desk.put("account", {"connected": NOW, "cash": [["USD", 50.0]], "coins": coins})
+    assert ready("today")["accounts"][1]["coins_eur"] == pytest.approx(100 / 1.25) and ready("today")["accounts"][0]["coins_eur"] == 0
+
+
 def test_what_is_held_already_leaves_less_for_the_next_coin(ready, desk):
     before = spot.most(desk, NOW, "paper", 0.0, "target8")
     buy(ready)

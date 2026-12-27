@@ -79,6 +79,7 @@ button.row:active, a.row:active { background: var(--page); }
 .row > span:last-child { text-align: right; }
 .row b { font-weight: 650; }
 .row small { display: block; }
+.tells { margin: 0; padding-left: 1.25rem; display: grid; gap: 0.5rem; max-width: 42rem; }
 
 .side, .chip { display: inline-block; border-radius: 0.25rem; padding: 0.0625rem 0.5rem; font-size: 0.875rem; font-weight: 600; }
 .side.long { background: var(--long); color: #fff; } .side.short { background: var(--short); color: #fff; }

@@ -17,6 +17,7 @@ import { Coin, Market } from "./screens/Market";
 import { Performance } from "./screens/Performance";
 import { Settings } from "./screens/Settings";
 import { Signal } from "./screens/Signal";
+import { Signals } from "./screens/Signals";
 import { SpotCoin, SpotMarket, Spikes } from "./screens/Spot";
 import { Strategies } from "./screens/Strategies";
 import { Today } from "./screens/Today";
@@ -25,14 +26,15 @@ import { clock } from "./format";
 import { attempt, back, Button, changed, go, Notice, Toast, useChanged } from "./ui";
 
 const ICONS: Record<string, string> = {
+  signals: "M12 20v-7M8.500 16a5 5 0 117 0M5.500 19a9 9 0 1113 0",
   today: "M4 11l8-7 8 7v9h-5v-6H9v6H4z", market: "M4 20V4M4 20h16M8 16v-5M12 16V7M16 16v-7", calculator: "M6 3h12v18H6zM9 7h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01",
   journal: "M6 3h12v18H6zM9 8h6M9 12h6M9 16h3", more: "M5 12h.01M12 12h.01M19 12h.01", strategies: "M5 5h6v6H5zM13 13h6v6h-6zM11 8h5v5", performance: "M4 18l5-6 4 3 7-9",
   settings: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4", help: "M12 21a9 9 0 100-18 9 9 0 000 18zM9.5 9.5a2.5 2.5 0 114 2c-1 .7-1.5 1.200-1.500 2M12 16.500v.5", back: "M15 5l-7 7 7 7", about: "M12 21a9 9 0 100-18 9 9 0 000 18zM12 11v5M12 8v.01",
 };
 const Icon = ({ name }: { name: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[name]} stroke-width={name === "more" ? 3 : undefined} /></svg>;
 
-const TABS = ["today", "market", "calculator", "journal"], EXTRA = ["strategies", "performance", "settings", "help"];
-const UNDER: Record<string, string> = { signal: "today", coin: "market", spot: "market", spikes: "market", ideas: "market", idea: "market", trade: "journal", entry: "journal", about: "help", account: "settings" };
+const TABS = ["today", "signals", "market", "journal"], EXTRA = ["calculator", "strategies", "performance", "settings", "help"];
+const UNDER: Record<string, string> = { signal: "signals", coin: "market", spot: "market", spikes: "market", ideas: "market", idea: "market", trade: "journal", entry: "journal", about: "help", account: "settings" };
 const STAYS_REAL = ["spot", "spikes", "ideas", "idea"];      // also in made-up mode
 
 function route() {
@@ -44,6 +46,7 @@ function route() {
 function screen(r: ReturnType<typeof route>): [title: string, body: ComponentChildren] {
   switch (r.name) {
     case "signal": return [t("signal"), <Signal id={r.id} />];
+    case "signals": return [t("signals"), <Signals on={r.id === "spot" ? "spot" : "futures"} />];
     case "market": return [t("market"), <Market />];
     case "coin": return [r.id, <Coin coin={r.id} />];
     case "spot": return r.id ? [r.id, <SpotCoin coin={r.id} spike={r.query.get("spike")} />] : [t("market"), <SpotMarket />];

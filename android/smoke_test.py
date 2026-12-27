@@ -281,6 +281,11 @@ def run(old_apk, apk):
     print("     moving graphics, " + (pace[-1] if pace else "no pace measured"), flush=True)
     shot("02-today")
     assert desk("SELECT count(*) FROM signals") == 0, "there must be no signal before a strategy has passed"
+    tap("Signals")
+    wait("the futures tab stands aside", shows("Path to a signal"))
+    tap("Spot")
+    wait("the spot tab stands aside and names no spike as a signal", shows("No way of trading spot coins has passed a test yet"))
+    shot("02-signals")
     tap("Market")
     wait("the market screen lists coins", shows("ETH"))
     time.sleep(1)

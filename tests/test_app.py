@@ -69,6 +69,15 @@ def test_no_strategy_ever_runs_on_real_prices_until_one_is_approved(filled, monk
     assert {r["status"] for r in filled("strategies")["rows"]} == {"NOT_TESTED", "WAITS_FOR_HISTORY", "RESEARCH_ONLY"}
 
 
+def test_futures_and_spot_signals_are_apart_and_both_stand_aside(filled):
+    x = filled("signals")
+    assert x["futures"]["stand_aside"] == "NO_STRATEGY_PASSED" and x["spot"]["stand_aside"] == "NO_SPOT_STRATEGY"
+    assert x["futures"]["signals"] == x["futures"]["sent"] == x["spot"]["signals"] == [] and len(x["futures"]["steps"]) == 6
+    old = {"key": "k", "action": "LONG", "coin": "ETH", "strategy": "A-trend", "time": NOW - DAY}
+    Desk(filled.paths[1]).remember_signal("k", NOW - DAY, old)
+    assert filled("signals")["futures"]["sent"] == [old]
+
+
 def test_the_market_screen_reads_the_recording(filled):
     m = filled("market")
     btc = m["rows"][0]

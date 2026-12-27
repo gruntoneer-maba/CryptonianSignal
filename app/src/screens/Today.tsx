@@ -27,7 +27,10 @@ export function Today() {
         <Panel title={t("signal")} kind={"verdict-panel " + (usable.length ? "live" : "aside-now")} aside={usable.length ? undefined : t("next_check", { time: clock(d.next_check) })}>
           <p class="big">{usable.length ? t("signals_now") : t("stand_aside")}</p>
           {d.stand_aside && !usable.length && <p>{code("why_", d.stand_aside)}</p>}
-          {signals.length > 0 && <ul class="rows">{signals.map((s) => <li key={s.key}><SignalRow s={s} equity={values.equity_eur} /></li>)}</ul>}
+          <ul class="rows">{signals.map((s) => <li key={s.key}><SignalRow s={s} equity={values.equity_eur} /></li>)}
+            <li><a class="row" href="#/signals"><b>{t("futures")}</b><span>{t(usable.length ? "r_signals" : "stand_aside", { n: usable.length })}</span></a></li>
+            <li><a class="row" href="#/signals/spot"><b>{t("spot")}</b><span>{t("stand_aside")}</span></a></li>
+          </ul>
         </Panel>
 
         {real && <SpikePanel />}
@@ -131,7 +134,7 @@ export function SignalRow({ s, equity }: { s: any; equity: number | null }) {
   );
 }
 
-function Account({ a }: { a: any }) {
+export function Account({ a }: { a: any }) {
   const { values } = useMe(), real = a.money === "real";
   return (
     <div class="account">
@@ -139,8 +142,11 @@ function Account({ a }: { a: any }) {
       {real && !values.equity_eur ? <Button onClick={() => go("settings")}>{t("set_account")}</Button> : (
         <Facts>
           <Fact name={t("risk_open")}>{a.open}</Fact>
+          {a.open > 0 && (["futures", "spot"] as const).map((k) => <Fact key={k} name={t("risk_part", { what: t(k), n: a.parts[k].open })}>{eur(a.parts[k].risk_eur)}</Fact>)}
           <Fact name={t("risk_used")} note={t("of_limit", { limit: percent(a.risk_limit, 2) })}>{eur(a.risk_eur)}<small>{percent(a.risk_share, 2)}</small></Fact>
           <Fact name={t("risk_leverage")} note={t("of_limit", { limit: times(a.leverage_limit) })}>{times(a.leverage)}</Fact>
+          {a.coins_eur > 0 && <Fact name={t("risk_coins")} note={real ? t("risk_coins_note") : undefined}>{eur(a.coins_eur)}</Fact>}
+          {!!a.fall_eur && <Fact name={t("risk_fall", { x: percent(a.fall, 0) })} note={t("risk_fall_note")}>{eur(-a.fall_eur, true)}</Fact>}
         </Facts>
       )}
       {(!real || values.equity_eur) && <Meter share={a.leverage === null ? null : a.leverage / a.leverage_limit} />}

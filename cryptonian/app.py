@@ -31,6 +31,7 @@ from .strategies import GRIDS
 from .universe import QUOTE_DAYS
 
 FRAME = 4 * HOUR
+FALL = 0.10                       # coins tend to fall together, so this is asked of futures and spot at once
 PAPER_NEEDS = {"days": 56, "signals": 30}
 IDEAS = ("A-trend", "B-breakout", "C-pullback", "D-crowded", "E-basis", "F-squeeze")
 
@@ -85,7 +86,15 @@ def exposure(s: Scene, desk: Desk, money: str) -> Dict[str, Any]:
     equity, held = account(s, desk, money), d.open_risks(entries(s, desk), _margins(s), money)
     limits = desk.limits(s.clock)
     risk, notional = sum(o.risk for o in held), sum(o.notional for o in held)
-    return {"money": money, "equity_eur": equity / s.eurusd if equity and s.eurusd else None, "open": len(held),
+    mine = [e for e in d.open_trades(entries(s, desk)) if e["money"] == money]
+    coins, future = [e for e in mine if d.is_spot(e)], [e for e in mine if not d.is_spot(e)]
+    in_spot = sum(d.cost_of(e) for e in coins) / s.eurusd if s.eurusd else None
+    known = own.spot_eur(desk.get("account") or {}, s.eurusd) if money == "real" and s.label == REAL else None
+    if known and in_spot is not None:            # what Coinbase reports holds the coins from the journal too, so the larger figure is the whole
+        in_spot = max(in_spot, sum(c["value"] or 0.0 for c in known["coins"]))
+    long = sum(e["direction"] * d.cost_of(e) for e in future if e["coin"] != "PAXG") / s.eurusd if s.eurusd else None
+    parts = {k: {"open": len(rows), "risk_eur": sum(map(d.risk_of, rows)) / s.eurusd if s.eurusd else None} for k, rows in (("futures", future), ("spot", coins))}
+    return {"money": money, "parts": parts, "coins_eur": in_spot, "fall_eur": FALL * (long + in_spot) if s.eurusd else None, "fall": FALL, "equity_eur": equity / s.eurusd if equity and s.eurusd else None, "open": len(held),
             "risk_eur": risk / s.eurusd if s.eurusd else None, "risk_share": risk / equity if equity else None,
             "risk_limit": limits.risk_per_trade, "leverage": notional / equity if equity else None, "leverage_limit": limits.max_leverage}
 
@@ -181,6 +190,21 @@ def today(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str
             "accounts": [exposure(s, desk, m) for m in ("paper", "real")], "paused": list(s.paused),
             "positions": _paper_positions(s), "next_check": (s.clock // FRAME + 1) * FRAME, "next_closure": next_closure(s.clock),
             "alerts": desk.recent_alerts(10) if s.label == REAL else []}
+
+
+def signals(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    """Both kinds of signal, apart: a future can be long or short with borrowed money, a coin can only be bought and sold.
+
+    No spot strategy has passed a test, so that side is empty by rule. Spikes and ideas are not signals and don't belong here.
+    """
+    now = today(s, desk, recording, a)
+    steps = [{"name": r["name"], "status": r["status"], "steps": _steps(r, now["days"])} for r in strategies(s, desk, recording, a)["rows"]]
+    sent = desk.past_signals(20) if s.label == REAL else []
+    current = {x["key"] for x in now["signals"]}
+    return {"label": s.label, "accounts": now["accounts"],
+            "futures": {"stand_aside": now["stand_aside"], "signals": now["signals"], "sent": [x for x in sent if x["key"] not in current], "next_check": now["next_check"],
+                        "days": now["days"], "days_needed": now["days_needed"], "steps": steps},
+            "spot": {"stand_aside": "NO_SPOT_STRATEGY", "signals": []}}
 
 
 def _paper_positions(s: Scene) -> List[Dict[str, Any]]:
@@ -587,7 +611,7 @@ def forget(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[st
 
 
 VIEWS: Dict[str, Callable[[Scene, Desk, Store, Dict[str, Any]], Dict[str, Any]]] = {f.__name__: f for f in (
-    today, board, signal, market, coin, calculate, strategies, performance, journal, journal_add, journal_stop, journal_note, journal_close,
+    today, board, signals, signal, market, coin, calculate, strategies, performance, journal, journal_add, journal_stop, journal_note, journal_close,
     journal_delete, own_account, spot_market, ideas, spikes, practise, spot_plan, spot_buy,
     reviewed, settings, change, backup, restore, forget)}
 
