@@ -11,6 +11,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from . import account as own
 from . import desk as d
+from . import ideas as thoughts
 from . import spot
 from .backtest import Signal
 from .bars import DAY, HOUR, Bar, resample
@@ -34,7 +35,7 @@ PAPER_NEEDS = {"days": 56, "signals": 30}
 IDEAS = ("A-trend", "B-breakout", "C-pullback", "D-crowded", "E-basis", "F-squeeze")
 
 
-NO_MARKET = ("settings", "change", "backup", "restore", "forget", "own_account", "journal_note", "spot_market", "spikes", "practise")  # these must answer at once
+NO_MARKET = ("settings", "change", "backup", "restore", "forget", "own_account", "journal_note", "spot_market", "ideas", "spikes", "practise")  # these must answer at once
 SPOT_TRADE = ("spot_plan", "spot_buy")   # and these soon
 
 
@@ -545,6 +546,17 @@ def spot_buy(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[
                              plan["budget"], plan["exits"][a["exit_rule"]]["most"][a["money"]], plan["halt"][a["money"]])}
 
 
+def ideas(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    """Why some coins could succeed, and what following them on paper has brought so far."""
+    known, last = thoughts.texts(desk), spot.ends(desk)
+    listed = [c["coin"] for c in (desk.get("spot.list") or {"coins": []})["coins"]]
+    paper, written = desk.get("ideas.paper", {}), {i["coin"]: i for i in known["ideas"]}
+    gone = [{"coin": c, "name": c, "group": p["group"], "follow": p["at"], "sources": []} for c, p in paper.items() if c not in written]
+    rows = [dict(i, ends=last.get(i["coin"]), sold_in=spot.sold_in(desk, i["coin"]), listed=i["coin"] in listed, paper=thoughts.result(desk, i["coin"])) for i in known["ideas"] + gone]
+    return {"label": REAL, "updated": known["updated"], "rows": rows, "groups": {g: thoughts.group(desk, g, s.clock) for g in thoughts.GROUPS}, "line": _line([(t, x) for t, x, _ in desk.get("ideas.line", [])]),
+            "btc_line": _line([(t, x) for t, _, x in desk.get("ideas.line", [])]), "stake": thoughts.STAKE_USD, "fee": spot.fee(desk), "now": s.clock}
+
+
 # Settings -----------------------------------------------------------------------------------------
 def settings(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
     fx = desk.get("eurusd")
@@ -576,7 +588,7 @@ def forget(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[st
 
 VIEWS: Dict[str, Callable[[Scene, Desk, Store, Dict[str, Any]], Dict[str, Any]]] = {f.__name__: f for f in (
     today, board, signal, market, coin, calculate, strategies, performance, journal, journal_add, journal_stop, journal_note, journal_close,
-    journal_delete, own_account, spot_market, spikes, practise, spot_plan, spot_buy,
+    journal_delete, own_account, spot_market, ideas, spikes, practise, spot_plan, spot_buy,
     reviewed, settings, change, backup, restore, forget)}
 
 

@@ -48,7 +48,7 @@ apply from: "capacitor.build.gradle"  // written by "npm run sync" in app/, like
 
 // The app runs the same Python package as the backtester, copied in unchanged.
 def engine = tasks.register("copyEngine", Sync) {
-    from("../../cryptonian") { include "*.py"; into "cryptonian" }
+    from("../../cryptonian") { include "*.py", "ideas.json"; into "cryptonian" }
     into layout.buildDirectory.dir("engine")
 }
 
