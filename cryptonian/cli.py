@@ -311,6 +311,25 @@ def cmd_holdout(a) -> int:
     return 0
 
 
+def cmd_spikes(a) -> int:
+    from . import spike_run
+    from .spike_history import Archive
+    archive, store = Archive("data/spikes.sqlite", per_second=9), spike_run.Store(Path("data/spike-test"))
+    try:
+        if a.step != "report":
+            failed = getattr(spike_run, a.step)(archive, store, threads=24)
+            print("failed, run it again: " + " ".join(failed) if failed else "done")
+            return 1 if failed else 0
+        spikes, results = spike_run.load(archive, store)
+        out = spike_run.evaluate(spikes, results, spike_run.random_buyer(archive))
+        Path("reports").mkdir(exist_ok=True)
+        Path("reports/spikes.md").write_text(spike_run.render(out, spikes, results))
+        print("%s. Read reports/spikes.md and keep it private." % ("passed lines 1 to 12" if out["passed"] else "failed"))
+        return 0
+    finally:
+        archive.close()
+
+
 def _utc(ts: int) -> str:
     return time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(ts))
 
@@ -333,7 +352,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                            ("rehearse", cmd_rehearse, "run the Phase 2 strategies on made-up prices"),
                            ("freeze", cmd_freeze, "freeze the coin list, once, after 14 days of recorded quotes"),
                            ("evaluate", cmd_evaluate, "apply the approved pass and fail rules"),
-                           ("holdout", cmd_holdout, "spend the final holdout on one strategy that passed")):
+                           ("holdout", cmd_holdout, "spend the final holdout on one strategy that passed"),
+                           ("spikes", cmd_spikes, "test whether buying spikes on Coinbase spot would have made money")):
         s = sub.add_parser(name, help=text)
         s.set_defaults(fn=fn)
         if name == "fetch":
@@ -369,6 +389,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             s.add_argument("--coins", default="BTC,ETH", help="for made-up prices")
         if name == "holdout":
             s.add_argument("--strategy", required=True)
+        if name == "spikes":
+            s.add_argument("step", choices=("find", "follow", "report"))
     a = p.parse_args(argv)
     return a.fn(a)
 

@@ -70,4 +70,6 @@ and 30 signals. If any line fails, spike alerts stay information only.
 - Old trades don't show the order book. The order could have moved a thin coin further.
 - Two minutes is a guess about the owner. The app itself needs a few seconds.
 - Coins that Coinbase removed completely from its public list would be missing, which flatters the result.
+- In thin coins, Coinbase's trade times are sometimes a minute or two off its own candles. In a first sample, 79% to 98% of the
+  money, depending on the year, was in the same minute in both.
 - The fee comes from secondary sources, because Coinbase's fee page refuses automated reading.

@@ -63,3 +63,11 @@ def test_the_choice_never_sees_the_test_period():
 
 def test_the_final_check_period_is_never_opened():
     assert run.END == st.FINAL[0] == st.utc(2026, 7)
+
+
+def test_the_report_names_every_setting_and_says_what_it_is():
+    spikes, results = market(lambda name, t: -0.012)
+    out = run.evaluate(spikes, results, lambda p: [])
+    text = run.render(out, spikes, results)
+    assert text.startswith("# BACKTEST") and "FAILED" in text and "not real trades" in text
+    assert all(text.count(run.name_of(s)) >= 8 for s in st.SETTINGS)

@@ -17,7 +17,7 @@ class Fake:
 
     def __init__(self, rows, coin="AAA", end=T0 + 30 * DAY, listed=T0 - 60 * DAY):
         self.rows, self.coin, self.end, self.made = sorted(rows), coin, end, {}
-        for width in (60, HOUR, DAY):
+        for width in (60, 300, HOUR, DAY):
             bars = {}
             for x in self.rows:
                 bars.setdefault(int(x.t // width * width), []).append(x)
@@ -29,6 +29,9 @@ class Fake:
 
     def bar(self, width, t):
         return self.made[width].get(int(t // width * width))
+
+    def block(self, width, start):
+        return {t: b for t, b in self.made[width].items() if start <= t < start + 300 * width}
 
     def trades(self, a, b):
         b = min(b, self.end)
@@ -93,7 +96,7 @@ def test_six_quiet_hours_for_each_coin():
 def test_the_fast_filters_never_hide_a_spike(monkeypatch):
     """The candles only rule hours and minutes out. Looking at every single one must find the same spikes."""
     rng = random.Random(5)
-    for case in range(6):
+    for case in range(12):
         rows, price = steady(b=T0 - HOUR), 100.0
         for t in range(T0 - HOUR, T0 + 3 * HOUR, 20):
             price *= math.exp(rng.gauss(0, 0.012))
@@ -102,7 +105,8 @@ def test_the_fast_filters_never_hide_a_spike(monkeypatch):
         quick = st.find(h, T0 - DAY, T0 + DAY)
         with monkeypatch.context() as m:
             m.setattr(st, "_busy_hours", lambda h, a, b: range(T0 - 2 * HOUR, T0 + 4 * HOUR, HOUR))
-            m.setattr(st, "_busy_minutes", lambda h, hour: list(range(hour, hour + HOUR, 60)))
+            m.setattr(st, "_busy_fives", lambda h, hours: ((t, [t]) for t in hours))
+            m.setattr(st, "_busy_minutes", lambda h, hour, fives: list(range(hour, hour + HOUR, 60)))
             slow = st.find(h, T0 - DAY, T0 + DAY)
         assert quick == slow
         assert quick or case                    # at least the first case has spikes

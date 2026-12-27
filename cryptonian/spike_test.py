@@ -15,6 +15,7 @@ from .bars import DAY, HOUR
 from .spike_history import History, Trade
 from .spikes import EXITS, MINUTE, RISES, RULES, Exit, at_most, is_spike, leave
 
+FIVE = 5 * MINUTE
 TICK = 5                              # the app sees one price for each coin every 5 seconds
 DELAY, DELAYS = 120, (30, 120, 300)
 FEE, ORDER = 0.005, 100.0
@@ -95,6 +96,8 @@ def _busy_hours(h: History, start: int, end: int) -> Iterable[int]:
                 continue
             if _coins(h, t - DAY, t + HOUR) * bar.high < RULES.least_day_usd:
                 continue
+            if (bar.volume + (past.volume if past else 0)) * bar.high < _least(h, t, low):
+                continue
             yield t
 
 
@@ -102,14 +105,38 @@ def _coins(h: History, a: int, b: int) -> float:
     return sum(x.volume for x in (h.bar(HOUR, t) for t in range(a, b, HOUR)) if x)
 
 
-def _busy_minutes(h: History, hour: int) -> List[int]:
-    """Minutes of this hour in which a spike is not ruled out by the minute candles."""
-    bars = [(m, h.bar(MINUTE, m)) for m in range(hour - 2 * HOUR, hour + HOUR, MINUTE)]
+def _least(h: History, hour: int, low: float) -> float:
+    """The least that a spike in this hour must have traded, if the day before was as quiet as the whole hours allow."""
+    return max(RULES.least_usd, RULES.times_usual * _coins(h, hour - 23 * HOUR, hour - HOUR) * low * RULES.window / DAY)
+
+
+def _busy_fives(h: History, hours: Iterable[int]) -> Iterable[Tuple[int, List[int]]]:
+    """Of each hour, the five minutes in which a spike is not ruled out by the 5-minute candles."""
+    bars: Dict[int, Any] = {}
+    until = -1
+    for hour in hours:
+        if hour + HOUR > until:                                # one question covers this hour, the one before and the next 23
+            bars, until = h.block(FIVE, hour - HOUR), hour + DAY
+        kept = []
+        for f in range(hour, hour + HOUR, FIVE):
+            b, p = bars.get(f), bars.get(f - FIVE)
+            if b is None:
+                continue
+            older = next((bars[k] for k in range(f - FIVE, hour - HOUR - 1, -FIVE) if k in bars and k < f - FIVE), None)
+            low = min([b.low] + [x.low for x in (p, older) if x]) if older else 0.0      # 0: the price before is not known here
+            if b.high >= low * (1 + RISES[0]) - 1e-12 and (b.volume + (p.volume if p else 0)) * b.high >= _least(h, hour, low):
+                kept.append(f)
+        if kept:
+            yield hour, kept
+
+
+def _busy_minutes(h: History, hour: int, fives: Sequence[int]) -> List[int]:
+    """Minutes in these five-minute parts in which a spike is not ruled out by the minute candles."""
+    bars = [(m, h.bar(MINUTE, m)) for m in range(fives[0] - 10 * MINUTE, fives[-1] + FIVE, MINUTE)]
     seen = [(m, b) for m, b in bars if b]
-    quiet_day = _coins(h, hour - 23 * HOUR, hour - HOUR)
     out = []
     for i, (m, b) in enumerate(seen):
-        if m < hour:
+        if m - m % FIVE not in fives:
             continue
         low, usd, k = b.low, 0.0, i
         while k >= 0 and seen[k][0] >= m - 6 * MINUTE:
@@ -121,7 +148,7 @@ def _busy_minutes(h: History, hour: int) -> List[int]:
             low = min(low, seen[k][1].low)
         else:
             low = 0.0                                          # the price before is too old to know here
-        if b.high >= low * (1 + RISES[0]) - 1e-12 and usd >= max(RULES.least_usd, RULES.times_usual * quiet_day * low * RULES.window / DAY):
+        if b.high >= low * (1 + RISES[0]) - 1e-12 and usd >= _least(h, hour, low):
             out.append(m)
     return out
 
@@ -134,8 +161,8 @@ def find(h: History, start: int, end: int) -> List[Spike]:
         return out
     listed, told = min(days), {r: None for r in RISES}         # type: Dict[float, Optional[int]]
     groups: List[List[int]] = []
-    for hour in _busy_hours(h, start - RULES.quiet, end):      # earlier spikes still impose quiet hours
-        for m in _busy_minutes(h, hour):
+    for hour, fives in _busy_fives(h, _busy_hours(h, start - RULES.quiet, end)):      # earlier spikes still impose quiet hours
+        for m in _busy_minutes(h, hour, fives):
             if groups and m - groups[-1][-1] <= 10 * MINUTE:
                 groups[-1].append(m)
             else:
@@ -143,9 +170,11 @@ def find(h: History, start: int, end: int) -> List[Spike]:
     for g in groups:
         if all(told[r] is not None and g[-1] + MINUTE - told[r] < RULES.quiet for r in RISES):
             continue
-        rows = h.trades(g[0] - RULES.window - 2 * MINUTE, g[-1] + MINUTE)
+        # Coinbase's trade times are sometimes a minute or two off its own candles, so the minutes around are looked at too.
+        around = sorted({m + k * MINUTE for m in g for k in (-1, 0, 1, 2, 3)})
+        rows = h.trades(around[0] - RULES.window - 2 * MINUTE, around[-1] + MINUTE)
         times = [x.t for x in rows]
-        for m in g:
+        for m in around:
             for t in range(m + TICK, m + MINUTE + 1, TICK):
                 _look(h, rows, times, t, listed, told, out)
     return [s for s in out if start <= s.t < end]

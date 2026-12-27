@@ -129,3 +129,42 @@ def random_buyer(archive: Archive, threads: int = 8) -> Callable[[Sequence[Tuple
         with ThreadPoolExecutor(threads) as pool:
             return list(pool.map(one, pairs))
     return all_
+
+
+# The report --------------------------------------------------------------------------------------------
+def _row(rows: Sequence[st.Result]) -> str:
+    nets = [r.net for r in rows]
+    if not nets:
+        return "0 | | | |"
+    won, lost = sum(x for x in nets if x > 0), -sum(x for x in nets if x < 0)
+    return "%d | %.0f%% | %+.2f%% | %+.2f%% | %s" % (len(nets), 100 * sum(x > 0 for x in nets) / len(nets), 100 * st.mean(nets), 100 * sorted(nets)[len(nets) // 2],
+                                                   "%.2f" % (won / lost) if lost else "")
+
+
+HEAD = " | Trades | Winners | Average | Middle | Won / lost |\n|---|---|---|---|---|---|"
+
+
+def name_of(s: Optional[st.Setting]) -> str:
+    return "none" if s is None else "+%.0f%% in 5 minutes, %s" % (100 * s[0], s[1])
+
+
+def render(out: Dict[str, Any], spikes: Sequence[st.Spike], results: st.Trades) -> str:
+    """Everything that was tried, in one page. Profits are shares of the amount bought, after fees."""
+    counted = lambda a, b: len({(s.coin, s.t) for s in spikes if s.rise == st.RISES[0] and a <= s.t < b})
+    text = ["# BACKTEST: buying spikes on Coinbase spot", "", "Past prices, not paper trades and not real trades. **%s**" % ("PASSED lines 1 to 12" if out["passed"] else "FAILED"), "",
+            "| # | Line | Found | Needed | Passed |", "|---|---|---|---|---|"]
+    text += ["| %d | %s | %s | %s | %s |" % (x.number, x.name, x.found, x.needed, "yes" if x.passed else "**no**") for x in out["lines"]]
+    text += ["", "## What was chosen, and how it did next", "", "| Period | Chosen before it | Spikes of 5% and more" + HEAD.replace("|---|---|---|---|---|---|", "|---|---|---|---|---|---|---|---|")]
+    for step in st.STEPS:
+        text.append("| %s | %s | %d | %s |" % (step.name, name_of(out["chosen"][step.name]), counted(*step.test), _row(out["tested"][step.name])))
+    text += ["", "## Every setting, in the years used for choosing", "", "| Years before | Setting" + HEAD.split("\n")[0].replace(" | Winners", "").replace(" | Middle | Won / lost |", " |"), "|---|---|---|---|"]
+    for step in st.STEPS:
+        text += ["| %s | %s | %d | %s |" % (step.name, name_of(s), n, st._pct(m)) for s, (n, m) in out["learned"][step.name].items()]
+    text += ["", "## Every setting, in the three test periods together", "", "| Setting" + HEAD]
+    text += ["| %s | %s |" % (name_of(s), _row(rows)) for s, rows in out["whole"].items()]
+    period = (st.STEPS[0].test[0], st.STEPS[-1].test[1])
+    text += ["", "## The delay before the purchase, and the night, in the test periods together", "", "| Setting | Bought after" + HEAD.replace("|---|---|---|---|---|---|", "|---|---|---|---|---|---|---|")]
+    for s in st.SETTINGS:
+        text += ["| %s | %d seconds | %s |" % (name_of(s), d, _row(st.play(spikes, results, s, period, d))) for d in st.DELAYS]
+        text.append("| %s | at night, %d seconds | %s |" % (name_of(s), st.DELAY, _row(st.play(spikes, results, s, period, day=False))))
+    return "\n".join(text) + "\n"

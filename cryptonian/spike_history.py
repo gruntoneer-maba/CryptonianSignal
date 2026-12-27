@@ -21,6 +21,9 @@ from .spikes import MINUTE
 from .spot import TIED
 
 BASE = "https://api.exchange.coinbase.com"
+OTHER = "https://api.coinbase.com/api/v3/brokerage/market"      # the same candles, but only for coins still traded
+WIDTHS = {60: "ONE_MINUTE", 300: "FIVE_MINUTE", 3600: "ONE_HOUR", 86400: "ONE_DAY"}
+CANDLES = re.compile(r"/products/([A-Z0-9]+-USD)/candles\?granularity=(\d+)&start=(\d+)&end=(\d+)")
 # Besides the app's list: coins tied to a currency that are gone from Coinbase, and names that say "wrapped" or "staked".
 ALSO_TIED = frozenset("UST MUSD BUSD GYEN RAI".split())
 TIED_WORD = re.compile(r"\b(wrapped|staked)\b", re.I)
@@ -64,7 +67,9 @@ class Archive:
         self.db.execute("PRAGMA synchronous=OFF")
         self.db.execute("CREATE TABLE IF NOT EXISTS answers(path TEXT PRIMARY KEY, body BLOB)")
         self.lock, self.turn = threading.Lock(), threading.Lock()
-        self.gap, self.next, self.offline, self.asked, self.unsaved = 1 / per_second, 0.0, offline, 0, 0
+        self.gap, self.offline, self.asked, self.unsaved = 1 / per_second, offline, 0, 0
+        self.next = {BASE: 0.0, OTHER: 0.0}                    # each address has its own limit of requests a second
+        self.traded: frozenset = frozenset()                   # coins for which the second address answers too
 
     def get(self, path: str) -> Any:
         with self.lock:
@@ -85,23 +90,33 @@ class Archive:
 
     def _ask(self, path: str) -> bytes:
         error: Optional[Exception] = None
+        candles = CANDLES.fullmatch(path)
+        both = candles is not None and candles[1] in self.traded
         for attempt in range(6):
             with self.turn:
-                pause = self.next - time.monotonic()
-                self.next = max(self.next, time.monotonic()) + self.gap
+                host = OTHER if both and self.next[OTHER] < self.next[BASE] else BASE
+                pause = self.next[host] - time.monotonic()
+                self.next[host] = max(self.next[host], time.monotonic()) + self.gap
                 self.asked += 1
             if pause > 0:
                 time.sleep(pause)
             try:
-                request = urllib.request.Request(BASE + path, headers={"User-Agent": "research-client"})
-                with urllib.request.urlopen(request, timeout=30) as r:
-                    return r.read()
+                url = BASE + path if host == BASE else "%s/products/%s/candles?granularity=%s&start=%s&end=%s&limit=%d" % (
+                    OTHER, candles[1], WIDTHS[int(candles[2])], candles[3], candles[4], BLOCK)
+                with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "research-client"}), timeout=30) as r:
+                    body = r.read()
+                if host == BASE:
+                    return body
+                return json.dumps([[int(c["start"])] + [float(c[k]) for k in ("low", "high", "open", "close", "volume")]
+                                   for c in json.loads(body)["candles"]]).encode()
             except urllib.error.HTTPError as e:
                 if e.code == 404:
                     return b"[]"
                 error = e
             except OSError as e:
                 error = e
+            except (KeyError, ValueError) as e:                 # an unfinished answer from the second address
+                error, both = e, False
             time.sleep(2 ** attempt)
         raise Unavailable("%s: %r" % (path, error))
 
@@ -113,6 +128,7 @@ class Archive:
 def coins(archive: Archive) -> List[str]:
     """Every coin with a dollar pair, delisted ones included, without those tied to something else."""
     names = {c["id"]: c.get("name") or "" for c in archive.get("/currencies")}
+    archive.traded = frozenset(p["id"] for p in archive.get("/products") if p["status"] == "online")
     return sorted(p["base_currency"] for p in archive.get("/products") if p["quote_currency"] == "USD"
                   and p["base_currency"] not in TIED | ALSO_TIED and not TIED_WORD.search(names.get(p["base_currency"], "")))
 
