@@ -10,6 +10,7 @@ import { language, problem, setLanguage, t, type Key } from "./i18n";
 import { Mine, type Me } from "./me";
 import { Account } from "./screens/Account";
 import { Calculator } from "./screens/Calculator";
+import { Idea, Ideas } from "./screens/Ideas";
 import { About, Help, More, Welcome } from "./screens/Info";
 import { Entry, Journal, Trade } from "./screens/Journal";
 import { Coin, Market } from "./screens/Market";
@@ -31,7 +32,8 @@ const ICONS: Record<string, string> = {
 const Icon = ({ name }: { name: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[name]} stroke-width={name === "more" ? 3 : undefined} /></svg>;
 
 const TABS = ["today", "market", "calculator", "journal"], EXTRA = ["strategies", "performance", "settings", "help"];
-const UNDER: Record<string, string> = { signal: "today", coin: "market", spot: "market", spikes: "market", trade: "journal", entry: "journal", about: "help", account: "settings" };
+const UNDER: Record<string, string> = { signal: "today", coin: "market", spot: "market", spikes: "market", ideas: "market", idea: "market", trade: "journal", entry: "journal", about: "help", account: "settings" };
+const STAYS_REAL = ["spot", "spikes", "ideas", "idea"];      // also in made-up mode
 
 function route() {
   const [path = "", query = ""] = location.hash.replace(/^#\/?/, "").split("?");
@@ -45,6 +47,8 @@ function screen(r: ReturnType<typeof route>): [title: string, body: ComponentChi
     case "market": return [t("market"), <Market />];
     case "coin": return [r.id, <Coin coin={r.id} />];
     case "spot": return r.id ? [r.id, <SpotCoin coin={r.id} spike={r.query.get("spike")} />] : [t("market"), <SpotMarket />];
+    case "ideas": return [t("market"), <Ideas />];
+    case "idea": return [r.id, <Idea coin={r.id} />];
     case "spikes": return [t("spikes"), <Spikes />];
     case "calculator": return [t("calculator"), <Calculator />];
     case "strategies": return [t("strategies"), <Strategies />];
@@ -104,7 +108,7 @@ function App() {
   useChanged(follow);
   if (!me) return error ? <main style={{ paddingTop: "4rem" }}><Notice kind="bad" title={t("crash")} text={error}><Button onClick={load}>{t("retry")}</Button></Notice></main> : null;
   if (!me.values.welcomed) return <Mine.Provider value={me}><Welcome /></Mine.Provider>;
-  const [title, body] = screen(r), top = TABS.includes(r.name) || r.name === "more" || (r.name === "spot" && !r.id);
+  const [title, body] = screen(r), top = TABS.includes(r.name) || r.name === "more" || r.name === "ideas" || (r.name === "spot" && !r.id);
   const here = UNDER[r.name] ?? r.name;
   const link = (k: string, kind: string) => {
     const on = here === k || (k === "more" && !TABS.includes(here));
@@ -113,7 +117,7 @@ function App() {
   return (
     <Mine.Provider value={me}>
       <div class="frame">
-        {me.values.demo && <div class="made-up" role="note"><p><b>{t("made_up")}.</b> {t("made_up_text")}</p>
+        {me.values.demo && <div class="made-up" role="note"><p><b>{t(STAYS_REAL.includes(r.name) ? "real_here" : "made_up")}.</b> {t(STAYS_REAL.includes(r.name) ? "real_here_text" : "made_up_text")}</p>
           <button type="button" class="link" onClick={async () => { await attempt(() => ask("change", { key: "demo", value: false })); go("today"); changed(); }}>{t("leave_made_up")}</button></div>}
         <header class={"top" + (top ? "" : " inner")}>
           {r.name === "today" && <Mark />}

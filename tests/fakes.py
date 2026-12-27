@@ -30,7 +30,7 @@ class FakeCoinbase:
         self.products = {"BIP-20DEC30-CDE": product(),
                          "ETP-20DEC30-CDE": product("ETP-20DEC30-CDE", "2000", "0.1", "0.5", root="ETH")}
         self.missing = set()
-        self.spot, self.bars, self.books, self.notices = [], {}, {}, []
+        self.spot, self.bars, self.books, self.notices, self.ideas = [], {}, {}, [], None
 
     def __call__(self, url):
         self.calls.append(url)
@@ -41,6 +41,10 @@ class FakeCoinbase:
         server = self.now + self.server_offset
         if parts.netloc == "status.exchange.coinbase.com":
             return {"incidents": self.notices}, server
+        if parts.netloc == "raw.githubusercontent.com":
+            if self.ideas is None:
+                raise OSError("no such page")
+            return self.ideas, server
         if q.get("granularity") == "ONE_MINUTE":
             return {"candles": [dict(zip(("start", "low", "high", "open", "close", "volume"), map(str, b))) for b in self.bars.get(parts.path.split("/")[-2], ())
                                 if int(q["start"]) <= b[0] <= int(q["end"])][::-1]}, server

@@ -21,5 +21,8 @@ cryptonian = "cryptonian.cli:main"
 [tool.setuptools]
 packages = ["cryptonian"]
 
+[tool.setuptools.package-data]
+cryptonian = ["ideas.json"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

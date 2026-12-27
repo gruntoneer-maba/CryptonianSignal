@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 
 from . import account as own
 from . import desk as d
-from . import spot
+from . import ideas, spot
 from .app import active_signals, describe, guard, next_closure
 from .approved import APPROVED, Approved
 from .bars import DAY, HOUR
@@ -277,6 +277,7 @@ def look(recording: Store, desk: Desk, source: CoinbasePublic, phone: Phone, key
     update_eurusd(desk, source, now)
     fresh = update_candles(desk, source, now, lambda: time.monotonic() - began > BUDGET, desk.settings(now)["coins"])
     spot.update(desk, source, now, lambda: time.monotonic() - began > BUDGET)
+    ideas.update(desk, source, now, lambda: time.monotonic() - began > BUDGET)
     scene = real(recording, desk, now, approved)
     halt = {money: guard(scene, desk, money)[0] for money in ("paper", "real")}
     if halt != desk.get("halt"):

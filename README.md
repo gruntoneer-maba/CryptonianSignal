@@ -3,7 +3,7 @@
 Research tools for the perpetual-style crypto futures listed on Coinbase Derivatives: BTC, ETH, 21
 smaller coins from SOL and XRP to ZEC, and gold-backed PAXG. The goal is to find out honestly whether
 any simple strategy survives its costs. The Android app records the market and will signal only for
-strategies that pass. Until then it says to stand aside.
+strategies that pass. Until then it says to stand aside. It also reports spikes in spot coins and follows a few ideas on paper, and calls neither a signal.
 
 **Status: preparing Phase 2 of 5. Four strategies are written but have run on made-up prices only, so there
 is no evidence of an edge.**
@@ -23,6 +23,9 @@ Futures can lose more than you expect, and quickly.
 | `strategies` `rehearsal` | The four Phase 2 strategies with their 24 fixed settings, and a dress rehearsal on made-up prices |
 | `evaluate` `judge` | Applies the approved pass and fail rules from start to finish, with real prices locked until the coin list is frozen |
 | `live` `approved` `scene` `app` `watch` `desk` | The app's engine: the backtester run up to this hour, what each screen shows, alerts, the owner's limits and journal |
+| `spot` `spikes` `fast` | Which spot coins are watched, what counts as a spike, and the live connection. Not tested as a way to trade |
+| `ideas` | Why some coins could succeed, what speaks against them, and their results on paper |
+| `account` | Reads the owner's Coinbase account with a view-only key |
 | `phone` `app/` `android/` | The Android app: recorder, screens in English and Romanian, phone and email alerts. It runs the same Python code |
 | `universe` | Which coins are liquid enough to test, and what one contract costs |
 | `benchmarks` `regime` `proxy` `rolls` | What a strategy must beat, market conditions, spot-against-futures comparison, and joining dated contracts |

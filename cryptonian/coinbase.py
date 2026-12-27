@@ -140,6 +140,10 @@ class CoinbasePublic:
             raise DataError("no notices")
         return reply["incidents"]
 
+    def page(self, url: str) -> Any:
+        """Any other public page that answers with JSON."""
+        return self._get(url)[0]
+
     def price(self, product_id: str) -> float:
         """Last price of any public product, spot included."""
         reply, _ = self._get("/products/" + product_id)

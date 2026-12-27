@@ -51,6 +51,11 @@ def fill() -> None:
     for ago, coin, up in ((9 * DAY, "WIF", 0.064), (2 * HOUR, "ONDO", 0.052), (120, "PEPE", 0.071)):
         desk.save_spike(coin, now - ago, {"price": 1.07, "before": 1.07 / (1 + up), "rise": up, "usd": 240_000, "day_usd": 5e6, "times": 14.2, "cost": 0.003, "at": now - ago, "after_gap": False})
     desk.put("fast", {"since": now - 2 * DAY, "last": now, "gaps": [[now - 5 * HOUR, 140]], "coins": 8})
+    start = now - 6 * DAY
+    desk.put("ideas.paper", {c: {"group": g, "at": start, "start": 1.0, "btc": 100.0, "price": 1 + (i * 7 % 9 - 4) / 25, "book": 0.001 * (i + 1), "ts": now - 600}
+                             for i, (c, g) in enumerate([(c, "picks") for c in ("STRK", "ALGO", "ENA", "VVV", "HYPE")] + [(c, "new") for c in ("GEOD", "PEARL", "CT", "ARX")])})
+    desk.put("ideas.btc", {"price": 102.0, "book": 0.0001, "ts": now - 600})
+    desk.put("ideas.line", [[start + h * HOUR, ((h * 5) % 17 - 8) / 300 + h / 4000 - 0.01, ((h * 3) % 13 - 6) / 600 + h / 9000 - 0.01] for h in range(0, 145, 3)])
     desk.put("eurusd", {"rate": 1.25, "ts": now})
     DEVICE.update(last=now - 60, coins=len(CONTRACTS), days=5)
 

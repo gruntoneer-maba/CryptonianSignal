@@ -1,7 +1,7 @@
 # The Android app
 
 One app that records the market, runs the approved strategies on the phone and sends alerts to the phone and by
-email. It never places an order. If you like, it reads your own Coinbase account with a key that may only view.
+email. It also watches spot coins for spikes and follows a few ideas on paper. It never places an order. If you like, it reads your own Coinbase account with a key that may only view.
 
 **It says stand aside until a strategy has passed.** `cryptonian/approved.py` lists the strategies that have passed
 the [approved rules](PHASE2_PROTOCOL.md) on real prices. The list is empty, and no strategy or benchmark touches
@@ -30,7 +30,7 @@ cryptonian/ the engine: Python, copied into the app unchanged by Chaquopy
 
 It looks like a trading desk: dark panels, a price ticker, candles, a ring and an orbit of coins. Every figure comes from
 the engine. The 48 spokes of the ring are BTC's last 48 hourly moves, the coins show their last 24 hours, and the needle
-moves only when there is a signal you may follow. The threads between them are decoration. Nothing on it is a forecast
+moves only when there is a signal you may follow. The threads between them and the slow ripple are decoration. Nothing on it is a forecast
 or a probability. A stamp at the top says "Paper only", or "Simulation" when the prices are made up. Movement stops
 off screen, when the phone asks for less motion, with the switch in Settings, or by itself on a phone that draws fewer
 than 25 pictures a second.
@@ -81,6 +81,21 @@ and is not in the backup. A dead phone can't send anything, so silence is report
 - **After you buy.** The app can't see spot purchases. You enter one, choose one of four exit rules, and get an alert when
   it is reached. These rules are not tested either. The budget for spot and the risk limit cap the suggested amount.
 
+## Ideas
+
+**Opinions, not signals, and not tested.** The Ideas page says for each coin what it does, why it could succeed, the strongest
+argument against it, what to watch, and where that comes from.
+
+- **The texts** are in [`cryptonian/ideas.json`](../cryptonian/ideas.json), in English and Romanian. An AI writes them from public sources. The app
+  carries a copy and looks once a day for a newer one in this repository. `ideas.py` accepts only plain texts and https links.
+  The aim is to renew them about once a week. After 14 days without news, the page says that they are old.
+- **On paper.** Each coin gets the same made-up $100 at the first price traded at or after its `follow` time. The result is what
+  selling now would leave after both fees and the order book, next to bitcoin bought at the same moments and to cash. The phone reads the prices
+  itself, so this repository holds none.
+- **No second chances.** A start never moves, and a coin stays in the count when its text is removed. When you edit the file, raise `updated`,
+  and never set `follow` to a time that has passed.
+- A handful of coins over a few weeks proves nothing. The first look back is after 28 days.
+
 ## Your Coinbase account
 
 Optional, on the "Coinbase account" screen. Once an hour, and when you open the screen, the app reads cash, spot coins with their
@@ -117,15 +132,15 @@ trading during a loss limit, going over the spot budget.
 ## Data
 
 Everything stays on the phone: `market.sqlite` holds the recording, `signals.sqlite` the settings, journal, candles
-and alerts. The app contacts Coinbase for public prices and, if you connect it, your own account. It contacts resend.com and healthchecks.io if you set them up, and
-nothing else. The backup holds settings and journal, encrypted with AES-256-GCM and a key derived from your password
+and alerts. The app contacts Coinbase for public prices and notices and, if you connect it, your own account. Once a day it reads the texts of the Ideas page from
+raw.githubusercontent.com. It contacts resend.com and healthchecks.io if you set them up, and nothing else. The backup holds settings and journal, encrypted with AES-256-GCM and a key derived from your password
 (PBKDF2, 600,000 rounds). The email key and the Coinbase key are not in it. A forgotten password can't be recovered.
 
 ## Not there yet
 
 - Automatic weekly backup. For now it is a button.
 - A warning before a contract expires. These contracts expire in December 2030.
-- Live paper results. They start when a strategy is approved.
+- Paper results of strategies. They start when a strategy is approved.
 
 ## Build
 

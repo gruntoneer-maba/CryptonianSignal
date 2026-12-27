@@ -11,8 +11,8 @@ import { EditLimit, set } from "./Settings";
 const usd = (x: number | null | undefined, digits = 0) => (x === null || x === undefined ? "–" : "$" + plain(x, digits));
 const OLD = 10 * 60;     // seconds after which a spike is history
 
-/** The two halves of the market. */
-export const Halves = ({ on }: { on: "market" | "spot" }) => <div class="halves"><Choice label={t("market")} value={on} onChange={(v) => location.replace("#/" + v)} options={[["market", t("futures")], ["spot", t("spot")]]} /></div>;
+/** The three parts of the market. */
+export const Halves = ({ on }: { on: "market" | "spot" | "ideas" }) => <div class="halves"><Choice label={t("market")} value={on} onChange={(v) => location.replace("#/" + v)} options={[["market", t("futures")], ["spot", t("spot")], ["ideas", t("ideas")]]} /></div>;
 
 export function SpotMarket() {
   const view = useView<any>("spot_market"), { values } = useMe();
@@ -35,7 +35,7 @@ export function SpotMarket() {
 }
 
 /** Coinbase's own notice that it will stop trading a coin. */
-const endsText = (x: { at: number | null }) => (x.at ? t("ends_at", { time: moment(x.at) }) : t("ends_soon"));
+export const endsText = (x: { at: number | null }) => (x.at ? t("ends_at", { time: moment(x.at) }) : t("ends_soon"));
 export const Ends = ({ of }: { of?: { at: number | null } | null }) => (of ? <small class="down-text">{endsText(of)}</small> : null);
 
 const Coins = ({ rows }: { rows: any[] }) => (
