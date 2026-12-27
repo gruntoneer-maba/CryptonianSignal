@@ -77,7 +77,8 @@ and is not in the backup. A dead phone can't send anything, so silence is report
 
 ## Spot coins and spike alerts
 
-**Buying after a spike is not tested.** The alert tells you what happened. It is not a LONG signal, and it says so.
+**Buying after a spike was tested and failed.** In a backtest on past prices from 2021 to mid-2026 every version lost money on
+average, before and after fees. The alert tells you what happened. It is not a LONG signal, and it says so.
 
 - **Which coins.** `spot.py` lists by rule, every hour: dollar pairs with more than $250,000 traded in 24 hours, without
   stablecoins and wrapped coins. A coin that the connected account can't trade is left out of the alerts. Each coin
@@ -85,7 +86,7 @@ and is not in the backup. A dead phone can't send anything, so silence is report
   0.50% for each side until an account is connected.
 - **What a spike is.** `spikes.py` holds every number: up at least 5% (8% or 12% if you prefer) within 5 minutes, at least
   $50,000 traded in those minutes, at least 10 times the usual amount, and a week of trading history. Then six hours of
-  silence for that coin. A later test imports the same functions, so that its result says something about the alerts.
+  silence for that coin. The backtest imported the same functions, so its result is about these alerts.
 - **How it listens.** `fast.py` follows Coinbase's public `ticker_batch` channel, which reports each coin that moved every
   five seconds. When a price is up enough, it asks for the coin's minute candles to check the volume and for the order
   book to know the cost, and then tells you. It runs on a thread and a wake lock of its own inside the recorder's service.
@@ -96,14 +97,14 @@ and is not in the backup. A dead phone can't send anything, so silence is report
   the notification. The emulator test does this in Android's deep sleep. A real phone can be slower.
 - **Scorecard.** `score.py` notes what a purchase two minutes after each alert was worth after an hour and after a day, costs
   paid. It is a record, not a test. It never looks up alerts before 1 January 2027 or coins that also have a future, because
-  the final checks of the spike and futures tests need prices nobody has looked at.
+  those prices stay unseen, for a later spike test and for the final check of the futures tests.
 - **Why there was no alert.** The spike screen lists the day's largest rises among all dollar coins, watched or not, each
   with the alert it caused or the reason that there was none. The first screen says whether the watch is running.
 - **Coins that Coinbase will stop trading** carry a warning with the date in the lists, on the account screen and in a
   spike alert. The source is the notices on [status.exchange.coinbase.com](https://status.exchange.coinbase.com), read
   every six hours. The `limit_only` mark is not used for this, because Coinbase also sets it for other reasons.
 - **After you buy.** The app can't see spot purchases. You enter one, choose one of four exit rules, and get an alert when
-  it is reached. These rules are not tested either. The budget for spot and the risk limit cap the suggested amount.
+  it is reached. The failed backtest covered all four. The budget for spot and the risk limit cap the suggested amount.
 
 ## Ideas
 
