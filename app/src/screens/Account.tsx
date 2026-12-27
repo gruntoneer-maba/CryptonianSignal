@@ -1,14 +1,16 @@
 /** The owner's own Coinbase account, seen through a key that can only look. */
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { fromBase64 } from "../backup";
 import { EngineError, native } from "../engine";
-import { eur, moment, plain, price } from "../format";
+import { amount, eur, moment, plain, price } from "../format";
 import { problem, t, type Key } from "../i18n";
 import { useMe } from "../me";
 import { attempt, Button, changed, Chip, Confirm, Fact, Facts, Field, go, Loaded, Notice, sayKey, Section, Side, useView } from "../ui";
 import { set } from "./Settings";
+import { Ends } from "./Spot";
 
 const KEYS = "https://portal.cdp.coinbase.com/api-keys/secret";
+const OLD = 5 * 60;     // seconds after which the values are read again when the owner opens this screen
 const STEPS = ["key_step_1", "key_step_2", "key_step_3", "key_step_4", "key_step_5"] as const;
 
 export function Account() {
@@ -51,28 +53,51 @@ function Connect({ trouble }: { trouble: string | null }) {
 }
 
 function Shown({ d }: { d: any }) {
-  const [asking, setAsking] = useState(false), k = d.known, f = k.futures, missing = k.missing ?? {};
+  const [asking, setAsking] = useState(false), k = d.known, f = k.futures, missing = k.missing ?? {}, s = d.spot;
   const read = async () => { const { code } = await native.refreshAccount(); changed(); if (code) throw new EngineError(code); };
-  const usable = d.equity_eur > 0 ? Math.floor(d.equity_eur * 100) / 100 : null;
+  useEffect(() => {
+    if (Date.now() / 1000 - (k.tried ?? 0) > OLD || (k.ts && k.coins === undefined)) native.refreshAccount().then(changed, () => {});      // a problem is shown above the values
+  }, []);
+  const usable = d.size_eur > 0 ? Math.floor(d.size_eur * 100) / 100 : null;
+  const seen = (x: number | null) => x === null || Math.abs(x) >= 0.005;      // less than that would read 0.00
+  const listed = (s?.coins ?? []).filter((c: any) => seen(c.value)), tiny = (s?.coins.length ?? 0) - listed.length;
   const dollars = (x: number, signed = false) => plain(x, 2, signed) + " " + (f?.currency ?? "USD");
+  const hidden = (...parts: ("cash" | "prices" | "spot" | "futures")[]) => parts.filter((x) => missing[x])
+    .map((x) => <Notice key={x} kind="warn" title={t(`${x}_hidden` as Key)} text={problem(new EngineError(missing[x]))} />);
   return <>
     <div class="chips"><Chip>{t("real")}</Chip><Chip kind="good">{t("view_only")}</Chip></div>
     {k.problem && <Notice kind="bad" title={problem(new EngineError(k.problem))} />}
     {!k.ts ? !k.problem && <p>{t("account_empty")}</p> : <>
       <Section title={t("account_money")}>
         <Facts>
-          <Fact name={t("account_total")} note={t(missing.cash || missing.futures ? "account_total_part" : "account_total_note")} strong>{eur(d.equity_eur)}</Fact>
-          {(k.cash ?? []).map(([currency, x]: [string, number]) => <Fact key={currency} name={`${t("account_cash")}, ${currency}`}>{plain(x)}</Fact>)}
-          {f && <>
-            <Fact name={t("futures_cash")}>{dollars(f.cash)}</Fact>
+          <Fact name={t("account_all")} note={missing.cash || missing.futures ? t("account_total_part") : s && !s.whole ? t("spot_total_part") : undefined} strong>{eur(d.total_eur)}</Fact>
+          <Fact name={t("account_total")} note={t("account_total_note")}>{eur(d.equity_eur)}</Fact>
+        </Facts>
+        {usable && Math.abs(usable - (d.setting_eur ?? 0)) > 0.01 * usable && <div class="buttons"><Button onClick={() => set("equity_eur", usable)}>{t("account_use", { x: eur(usable) })}</Button></div>}
+        {!usable && listed.length > 0 && <><p class="quiet">{t("account_size_coins")}</p><div class="buttons"><Button onClick={() => go("settings")}>{t("open_settings")}</Button></div></>}
+      </Section>
+      <Section title={t("spot")}>
+        {s && <Facts>
+          <Fact name={t("spot_total")} note={s.whole ? undefined : t("spot_total_part")} strong>{eur(s.total)}</Fact>
+          {k.cash.filter(([, x]: [string, number]) => seen(x)).map(([currency, x]: [string, number]) => <Fact key={currency} name={`${t("account_cash")}, ${currency}`}>{plain(x)}</Fact>)}
+        </Facts>}
+        {hidden("cash", "prices", "spot")}
+        {s && (!listed.length ? <p class="quiet">{t("coins_none")}</p> : <ul class="rows">{listed.map((c: any) => <li key={c.coin}><div class="row">
+          <span><b>{c.coin}</b><small>{c.price === null ? t("coin_unpriced", { n: amount(c.amount) }) : t("coin_line", { n: amount(c.amount), price: price(c.price), currency: c.currency })}</small><Ends of={d.ends[c.coin]} /></span>
+          <span>{eur(c.value)}</span></div></li>)}</ul>)}
+        {s && <p class="quiet">{tiny > 0 && t("coins_tiny", { n: tiny }) + " "}{t("coins_note")}</p>}
+      </Section>
+      <Section title={t("futures_account")}>
+        {f && <Facts>
+          <Fact name={t("futures_cash")}>{dollars(f.cash)}</Fact>
+          {(f.margin > 0 || k.positions?.length > 0) && <>
             <Fact name={t("futures_open")}>{dollars(f.open_result, true)}</Fact>
             <Fact name={t("futures_margin")}>{dollars(f.margin)}</Fact>
             <Fact name={t("futures_buffer")} note={t("futures_buffer_note")}>{dollars(f.buffer)}</Fact>
           </>}
-        </Facts>
+        </Facts>}
         {!f && !missing.futures && <p class="quiet">{t("futures_none")}</p>}
-        {(["cash", "futures", "spot"] as const).filter((x) => missing[x]).map((x) => <Notice key={x} kind="warn" title={t((x + "_hidden") as Key)} text={problem(new EngineError(missing[x]))} />)}
-        {usable && Math.abs(usable - (d.setting_eur ?? 0)) > 0.01 * usable && <div class="buttons"><Button onClick={() => set("equity_eur", usable)}>{t("account_use", { x: eur(usable) })}</Button></div>}
+        {hidden("futures")}
       </Section>
       <Section title={t("account_positions")}>
         {missing.positions ? <Notice kind="warn" title={t("positions_hidden")} text={problem(new EngineError(missing.positions))} />

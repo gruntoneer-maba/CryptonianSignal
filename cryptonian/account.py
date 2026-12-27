@@ -104,20 +104,35 @@ class Reader:
         if r.get("can_view") is not True:
             raise Trouble("KEY_CANNOT_VIEW")
 
-    def cash(self) -> List[Tuple[str, float]]:
-        """Money in the spot account. Money in the futures account is reported separately, so it is left out here."""
+    def spot_account(self) -> Tuple[List[Tuple[str, float]], List[Tuple[str, float]]]:
+        """Money and coins in the spot account, orders that wait included. Money in the futures account is reported separately, so it is left out here."""
         found: Dict[str, float] = {}
         cursor = ""
         for _ in range(PAGES):
             r = self.get("accounts", limit=250, **({"cursor": cursor} if cursor else {}))
             for a in r.get("accounts") or ():
-                if a.get("currency") in CASH and a.get("platform") in (None, "ACCOUNT_PLATFORM_UNSPECIFIED", "ACCOUNT_PLATFORM_CONSUMER"):
+                if a.get("currency") and a.get("platform") in (None, "ACCOUNT_PLATFORM_UNSPECIFIED", "ACCOUNT_PLATFORM_CONSUMER"):
                     amount = _amount(a.get("available_balance"))[0] + _amount(a.get("hold"))[0]
                     found[a["currency"]] = found.get(a["currency"], 0.0) + amount
             cursor = r.get("cursor") or ""
             if not (r.get("has_next") and cursor):
                 break
-        return sorted((k, v) for k, v in found.items() if v)
+        held = sorted((k, v) for k, v in found.items() if v)
+        return [x for x in held if x[0] in CASH], [x for x in held if x[0] not in CASH]
+
+    def prices(self, coins: List[str]) -> Dict[str, Tuple[float, str]]:
+        """The last price of each coin and its currency. A coin that Coinbase does not price in dollars or euros is left out."""
+        found: Dict[str, Tuple[float, str]] = {}
+        for i in range(0, len(coins), 50):
+            pairs = [c + "-" + q for c in coins[i:i + 50] for q in ("USD", "EUR")]
+            rows = self.get("products", product_type="SPOT", product_ids=pairs).get("products")
+            if not isinstance(rows, list):
+                raise Trouble("ACCOUNT_STRANGE_REPLY")
+            for p in rows:
+                coin, _, currency = str(p.get("product_id")).rpartition("-")
+                if p.get("product_id") in pairs and p.get("price") not in (None, "") and _number(p["price"]) > 0 and (currency == "USD" or coin not in found):
+                    found[coin] = (_number(p["price"]), currency)
+        return found
 
     def futures(self) -> Optional[Dict[str, Any]]:
         b = self.get("cfm/balance_summary").get("balance_summary")
@@ -356,6 +371,24 @@ def equity_eur(cash: Optional[List[Any]], futures: Optional[Mapping[str, Any]], 
     return sum(in_eur(c, x) for c, x in cash) + (in_eur(futures["currency"], futures["cash"] + futures["open_result"]) if futures else 0.0)
 
 
+def size_eur(equity: Optional[float], spot: Optional[Mapping[str, Any]]) -> Optional[float]:
+    """The account size that the app may suggest. None if much of the money is in coins: cash alone would then be far too low."""
+    if equity is None or spot is None or not spot["whole"] or equity <= 0:
+        return None
+    return equity if sum(c["value"] for c in spot["coins"]) <= 0.05 * equity else None
+
+
+def spot_eur(known: Mapping[str, Any], eurusd: Optional[float]) -> Optional[Dict[str, Any]]:
+    """What is in the spot account, in euros. A coin without a price has no value here, and then the total says that it is not whole."""
+    if known.get("cash") is None or known.get("coins") is None:
+        return None
+    in_eur = lambda currency, x: x if CASH.get(currency) == "EUR" else x / eurusd if eurusd else None
+    rows = [dict(c, value=None if c["price"] is None else in_eur(c["currency"], c["amount"] * c["price"])) for c in known["coins"]]
+    values = [in_eur(c, x) for c, x in known["cash"]] + [r["value"] for r in rows]
+    return {"coins": sorted(rows, key=lambda r: (r["value"] is None, -(r["value"] or 0.0), r["coin"])), "total": sum(v for v in values if v is not None),
+            "whole": None not in values}
+
+
 def update(recording: Store, desk: Desk, token: Token, now: int, transport: Send = send) -> str:
     """Read the account once. Returns "" or a code. After KEY_CAN_TRADE the caller must delete the key."""
     reader, known = Reader(token, transport), desk.get("account") or {"connected": now}
@@ -381,7 +414,9 @@ def update(recording: Store, desk: Desk, token: Token, now: int, transport: Send
             return None
 
     try:
-        out["cash"] = part("cash", reader.cash)
+        out["cash"], held = part("cash", reader.spot_account) or (None, None)
+        found = (part("prices", lambda: reader.prices([c for c, _ in held])) or {}) if held else {}
+        out["coins"] = None if held is None else [{"coin": c, "amount": x, "price": found.get(c, (None, None))[0], "currency": found.get(c, (None, None))[1]} for c, x in held]
         out["futures"] = part("futures", reader.futures)
         out["spot"] = spot = known.get("spot") or {"ts": 0}
         if now - spot["ts"] >= DAY or "spot" in known.get("missing", {}):
@@ -403,8 +438,8 @@ def update(recording: Store, desk: Desk, token: Token, now: int, transport: Send
     fx = desk.get("eurusd")
     if got and fx and _held(before) == _held(after):      # nothing was traded while we were reading
         kept = [Fill(*json.loads(r[0])) for r in desk.db.execute("SELECT fill FROM fills")]
-        found, out["cut"] = trades(kept, _held(after))
-        write_down(desk, found, known["connected"], fx["rate"], lambda coin: recording.funding(CONTRACTS[coin].product_id))
+        whole_trades, out["cut"] = trades(kept, _held(after))
+        write_down(desk, whole_trades, known["connected"], fx["rate"], lambda coin: recording.funding(CONTRACTS[coin].product_id))
     desk.put("account", out)
     return ""
 

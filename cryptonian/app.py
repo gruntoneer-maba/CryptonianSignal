@@ -473,18 +473,20 @@ def own_account(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Di
         return {"known": None}
     rate = fx["rate"] if fx else None
     whole = known.get("ts") and "futures" not in known["missing"]      # without the futures account the total would be too low
-    return {"known": known, "eurusd": rate, "equity_eur": own.equity_eur(known.get("cash"), known.get("futures"), rate) if whole else None,
+    equity, spot_ = own.equity_eur(known.get("cash"), known.get("futures"), rate) if whole else None, own.spot_eur(known, rate)
+    return {"known": known, "eurusd": rate, "spot": spot_, "ends": spot.ends(desk), "equity_eur": equity, "size_eur": own.size_eur(equity, spot_),
+            "total_eur": None if equity is None or spot_ is None else equity + sum(c["value"] or 0.0 for c in spot_["coins"]),
             "setting_eur": desk.settings(s.clock)["equity_eur"], "from_coinbase": sum(1 for e in desk.entries() if e.get("coinbase"))}
 
 
 # Coinbase spot ------------------------------------------------------------------------------------
 def spot_market(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
     """The coins that are watched for spikes, with what a small round trip in each costs."""
-    known, costs, fee = desk.get("spot.list"), desk.get("spot.costs", {}), spot.fee(desk)
+    known, costs, fee, last = desk.get("spot.list"), desk.get("spot.costs", {}), spot.fee(desk), spot.ends(desk)
     rows = []
     for c in (known or {"coins": []})["coins"]:
         book = (costs.get(c["coin"]) or {}).get("share")
-        rows.append(dict(c, book=book, even=None if book is None else break_even(book, fee["share"]), sold_in=spot.sold_in(desk, c["coin"]),
+        rows.append(dict(c, ends=last.get(c["coin"]), book=book, even=None if book is None else break_even(book, fee["share"]), sold_in=spot.sold_in(desk, c["coin"]),
                          dear=book is not None and book > spot.DEAR, unknown=book is None))
     return {"label": REAL, "ts": known and known["ts"], "rows": rows, "fee": fee, "size": spot.TRIAL_USD, "least_day_usd": RULES.least_day_usd}
 
@@ -501,7 +503,8 @@ def spikes(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[st
         fast = {"last": fast["last"], "paused": bool(fast.get("paused")), "coins": fast["coins"], "since": since,
                 "share": max(0.0, 1 - sum(away) / max(1.0, now - since)), "longest": max(away, default=0.0)}
     settings = desk.settings(now)
-    return {"on": settings["spikes"], "fast": fast, "practice": desk.get("fast.practice"), "rows": desk.spikes(now - 30 * DAY, 50), "rules": RULES._replace(rise=settings["spike_rise"])._asdict(),
+    return {"on": settings["spikes"], "fast": fast, "practice": desk.get("fast.practice"), "rows": desk.spikes(now - 30 * DAY, 50),
+            "risen": spot.why_not_told(desk, now, bool(fast and now - fast["since"] >= DAY - HOUR and fast["share"] > 0.99)), "risen_at": (desk.get("spot.list") or {}).get("ts"), "rules": RULES._replace(rise=settings["spike_rise"])._asdict(),
             "rises": RISES, "exits": {k: v._asdict() for k, v in EXITS.items()}, "watched": len((desk.get("spot.list") or {"coins": []})["coins"]), "fee": spot.fee(desk),
             "budget": settings["spot_budget_usd"], "now": now}
 
@@ -525,7 +528,7 @@ def spot_plan(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict
     book = seen["cost"] if seen and seen["cost"] is not None else (desk.get("spot.costs", {}).get(name) or {}).get("share")
     exits = {k: dict(v._asdict(), loss=-after_costs(first_stop(1.0, v) - 1, book or 0.0, fee["share"]), most={m: spot.most(desk, s.clock, m, book or 0.0, k) for m in ("paper", "real")})
              for k, v in EXITS.items()}
-    return {"coin": name, "row": c, "spike": seen, "book": book, "even": break_even(book or 0.0, fee["share"]), "fee": fee, "sold_in": spot.sold_in(desk, name), "exits": exits,
+    return {"coin": name, "ends": spot.ends(desk).get(name), "row": c, "spike": seen, "book": book, "even": break_even(book or 0.0, fee["share"]), "fee": fee, "sold_in": spot.sold_in(desk, name), "exits": exits,
             "exit": settings["spike_exit"], "budget": settings["spot_budget_usd"], "halt": {m: guard(s, desk, m)[0] for m in ("paper", "real")}, "read_only": s.journal is not None}
 
 

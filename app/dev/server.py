@@ -43,11 +43,14 @@ def fill() -> None:
             recording.save_snapshot(quote(coin, now - 60 - h * HOUR, bars[-1 - h].close, funding_rate=wave, open_interest=1_000.0 + 3 * h, index_price=bars[-1 - h].close * (1 - 20 * wave)))
     names = (("SOL", "Solana"), ("DOGE", "Dogecoin"), ("PEPE", "Pepe"), ("LINK", "Chainlink"), ("WIF", "dogwifhat"), ("ONDO", "Ondo"), ("AERO", "Aerodrome Finance"), ("RSR", "Reserve Rights"))
     desk.put("spot.list", {"ts": now - 900, "coins": [{"coin": c, "name": n, "price": 10 ** (2 - i), "day_usd": 9e6 / (i + 1), "change": (i * 5 % 7 - 3) / 50, "since": 0,
-                                                       "limit_only": False} for i, (c, n) in enumerate(names)]})
+                                                       "limit_only": False, "joined": now - 3 * HOUR if c == "AERO" else 0} for i, (c, n) in enumerate(names)],
+                           "risen": [{"coin": c, "change": x, "day_usd": u} for c, x, u in (("AERO", 1.31, 1.4e6), ("TINY", 0.27, 61_000), ("ONDO", 0.19, 1.5e6), ("LINK", 0.11, 2.2e6), ("SOL", 0.07, 9e6))]})
+    desk.put("spot.ends", {"ts": now, "coins": {"AERO": {"at": now + 11 * DAY, "link": "https://status.exchange.coinbase.com"}, "SOL": {"at": None, "link": None}}})
+    desk.put("spot.near", {"LINK": {"ts": now - 4 * HOUR, "rise": 0.063, "usd": 31_000, "need": 76_000}})
     desk.put("spot.costs", {c: {"ts": now, "share": 0.0004 * 2 ** i} for i, (c, _) in enumerate(names[:-1])})
     for ago, coin, up in ((9 * DAY, "WIF", 0.064), (2 * HOUR, "ONDO", 0.052), (120, "PEPE", 0.071)):
         desk.save_spike(coin, now - ago, {"price": 1.07, "before": 1.07 / (1 + up), "rise": up, "usd": 240_000, "day_usd": 5e6, "times": 14.2, "cost": 0.003, "at": now - ago, "after_gap": False})
-    desk.put("fast", {"since": now - 2 * DAY, "last": now + 600, "gaps": [[now - 5 * HOUR, 140]], "coins": 8})
+    desk.put("fast", {"since": now - 2 * DAY, "last": now, "gaps": [[now - 5 * HOUR, 140]], "coins": 8})
     desk.put("eurusd", {"rate": 1.25, "ts": now})
     DEVICE.update(last=now - 60, coins=len(CONTRACTS), days=5)
 
@@ -104,12 +107,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def on_connectAccount(self, a):
         """No key is needed here. The account is the made-up one from the tests; "trade", "hidden" or "bad" shows what goes wrong."""
-        from tests.test_account import BTC, ETH, Bank, http
+        from tests.test_account import BTC, ETH, Bank, coin, http
         type(self).bank = bank = Bank()
         now = int(time.time())
         for days, product, side, size, price in ((9, BTC, "BUY", 1, 98.0), (8, BTC, "SELL", 1, 101.5), (5, ETH, "SELL", 2, 103.0), (4, ETH, "BUY", 2, 104.0), (1, BTC, "BUY", 1, 100.0)):
             bank.trade(product, now - days * DAY, side, size, price)
         bank.hold(BTC, "LONG", 1)
+        bank.accounts += [coin("SOL", "3.25"), coin("PEPE", "1250000.5"), coin("XRP", "0.00004217"), coin("ODDCOIN", "12")]
+        bank.prices.update({"BTC-USD": "61234.5", "SOL-USD": "142.31", "PEPE-USD": "0.00000912", "XRP-USD": "1.914"})
         if "bad" in a["text"]:
             return {"code": "KEY_NOT_FOUND"}
         if "trade" in a["text"]:

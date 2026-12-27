@@ -73,13 +73,18 @@ and is not in the backup. A dead phone can't send anything, so silence is report
   measured. "Only on Wi-Fi" is a choice on the same screen.
 - **How fast it is.** The practice alert goes the same way as a real one and measures the time from a planned moment to
   the notification. The emulator test does this in Android's deep sleep. A real phone can be slower.
+- **Why there was no alert.** The spike screen lists the day's largest rises among all dollar coins, watched or not, each
+  with the alert it caused or the reason that there was none. The first screen says whether the watch is running.
+- **Coins that Coinbase will stop trading** carry a warning with the date in the lists, on the account screen and in a
+  spike alert. The source is the notices on [status.exchange.coinbase.com](https://status.exchange.coinbase.com), read
+  every six hours. The `limit_only` mark is not used for this, because Coinbase also sets it for other reasons.
 - **After you buy.** The app can't see spot purchases. You enter one, choose one of four exit rules, and get an alert when
   it is reached. These rules are not tested either. The budget for spot and the risk limit cap the suggested amount.
 
 ## Your Coinbase account
 
-Optional, on the "Coinbase account" screen. Once an hour the app reads cash, open positions and futures trades, and
-puts each trade in the journal as real. Once a day it reads your spot fee and which spot coins you may trade. The key stays on the Java side (`CoinbaseKey.java`), encrypted by the Android
+Optional, on the "Coinbase account" screen. Once an hour, and when you open the screen, the app reads cash, spot coins with their
+last price, open positions and futures trades, and puts each trade in the journal as real. Once a day it reads your spot fee and which spot coins you may trade. The key stays on the Java side (`CoinbaseKey.java`), encrypted by the Android
 Keystore. It signs a token for one address at a time, and only for GET on these seven:
 
 `key_permissions`, `accounts`, `cfm/balance_summary`, `cfm/positions`, `orders/historical/fills`, `products`,
@@ -93,6 +98,10 @@ Keystore. It signs a token for one address at a time, and only for GET on these 
 - **What Coinbase doesn't show is marked as not shown.** Whether these addresses answer for a futures account in Ireland
   is not documented, and older trades may need extra confirmation that a key can't give. The
   tests use a stand-in for Coinbase with made-up accounts.
+- **Spot coins are shown at the last Coinbase price** in dollars, or in euros if there is no dollar price. A coin
+  without a price is listed but not counted. They are not part of the account size that limits the risk, and the
+  app suggests no size while more than 5% of the money is in coins. Coinbase does
+  not say whether staked or lent coins are in its list, so the screen says that they may be missing.
 - Trades from before the connection count in the results, not in the loss limits.
 
 The key must be made with the ECDSA algorithm at
