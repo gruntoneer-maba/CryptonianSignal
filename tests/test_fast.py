@@ -437,3 +437,61 @@ def test_no_practice_while_it_is_off(filled):  # noqa: F811
 def test_coinbase_times_may_have_nine_digits():
     assert seconds("2026-12-26T21:32:46.767174932Z") == pytest.approx(1798320766.767, abs=0.001) and seconds("2026-12-26T21:32:46Z") == 1798320766
     assert fast.short_usd(1_234_567) == "$1.2M" and fast.short_usd(999_700) == "$1.0M" and fast.short_usd(52_400) == "$52K"
+
+
+# Why there was no alert ----------------------------------------------------------------------------
+def reasons(world, filled, *products):
+    world.fake.spot = [spot_product("PEPE", price_percentage_change_24h="9"), *products]
+    spot.update_list(world.desk, world.source, int(world.now))
+    filled.clock = world.now
+    return {r["coin"]: r for r in filled("spikes")["risen"]}
+
+
+def test_the_screen_says_why_a_large_rise_caused_no_alert(world, filled):  # noqa: F811
+    world.quietly(6)
+    world.traded(60_000)
+    world.tick(106)
+    world.traded(100_000)                                      # closer, but still less than ten times the usual
+    world.tick(107, after=11)
+    world.traded(30_000)
+    world.tick(107, after=11)
+    assert world.out.alerts == []
+    found = reasons(world, filled, spot_product("TINY", usd="61000", price_percentage_change_24h="27"), spot_product("CALM", price_percentage_change_24h="4"),
+                    spot_product("USDT", price_percentage_change_24h="30"))
+    assert list(found) == ["TINY", "PEPE"] and found["TINY"]["why"] == "THIN"
+    assert found["PEPE"]["why"] == "FEW" and found["PEPE"]["usd"] == pytest.approx(100_000) and found["PEPE"]["need"] == pytest.approx(170_000, rel=0.1)
+    world.traded(200_000)
+    world.tick(107, after=11)
+    assert len(world.out.alerts) == 1 and reasons(world, filled)["PEPE"]["why"] == "TOLD"
+
+
+def test_a_slow_rise_is_only_called_slow_if_the_watch_saw_all_of_it(world, filled):  # noqa: F811
+    world.quietly(6)
+    world.w.save()
+    assert reasons(world, filled)["PEPE"]["why"] == "AWAY"         # on for six minutes only
+    seen = world.desk.get("fast")
+    world.desk.put("fast", dict(seen, since=world.now - 2 * DAY, gaps=[]))
+    assert reasons(world, filled)["PEPE"]["why"] == "SLOW"
+    assert reasons(world, filled, spot_product("LATE", price_percentage_change_24h="50"))["LATE"]["why"] == "JOINED"      # it was too quiet until this reading
+    assert reasons(world, filled, spot_product("LATE", price_percentage_change_24h="50"))["LATE"]["ts"] == int(world.now)
+    world.desk.put("fast", dict(seen, since=world.now - 2 * DAY, gaps=[[world.now - 5 * HOUR, HOUR]]))
+    assert reasons(world, filled)["PEPE"]["why"] == "AWAY"
+    world.desk.put("fast", None)
+    assert reasons(world, filled)["PEPE"]["why"] == "AWAY"
+
+
+def test_a_list_from_an_older_version_still_shows(world, filled):  # noqa: F811
+    known = world.desk.get("spot.list")
+    world.desk.put("spot.list", {"ts": known["ts"], "coins": [{k: v for k, v in c.items() if k != "joined"} for c in known["coins"]]})
+    assert filled("spikes")["risen"] == []
+    assert world.fake.spot and spot.update_list(world.desk, world.source, NOW) and world.desk.get("spot.list")["coins"][0]["joined"] == 0
+
+
+def test_an_alert_for_a_coin_that_coinbase_will_stop_trading_says_so_first(world):
+    world.desk.change("spot_budget_usd", 2000, NOW)
+    world.desk.put("spot.ends", {"ts": NOW, "coins": {"PEPE": {"at": NOW + 9 * DAY, "link": None}}})
+    world.quietly(6)
+    world.traded(200_000)
+    world.tick(106)
+    body = world.out.alerts[0][2]
+    assert body.startswith("Warning: Coinbase says it stops trading this coin on " + WORDS.time(NOW + 9 * DAY)) and "Your limits allow at most" not in body

@@ -30,7 +30,7 @@ class FakeCoinbase:
         self.products = {"BIP-20DEC30-CDE": product(),
                          "ETP-20DEC30-CDE": product("ETP-20DEC30-CDE", "2000", "0.1", "0.5", root="ETH")}
         self.missing = set()
-        self.spot, self.bars, self.books = [], {}, {}
+        self.spot, self.bars, self.books, self.notices = [], {}, {}, []
 
     def __call__(self, url):
         self.calls.append(url)
@@ -39,6 +39,8 @@ class FakeCoinbase:
         parts = urllib.parse.urlparse(url)
         q = dict(urllib.parse.parse_qsl(parts.query))
         server = self.now + self.server_offset
+        if parts.netloc == "status.exchange.coinbase.com":
+            return {"incidents": self.notices}, server
         if q.get("granularity") == "ONE_MINUTE":
             return {"candles": [dict(zip(("start", "low", "high", "open", "close", "volume"), map(str, b))) for b in self.bars.get(parts.path.split("/")[-2], ())
                                 if int(q["start"]) <= b[0] <= int(q["end"])][::-1]}, server
@@ -60,6 +62,13 @@ class FakeCoinbase:
             wanted = [v for k, v in urllib.parse.parse_qsl(parts.query) if k == "product_ids"]
             return {"products": [self.products[w] for w in wanted if w in self.products]}, server
         return self.products[parts.path.rsplit("/", 1)[1]], server
+
+
+def suspension(names, day="7 January 2027", **kw):
+    """In Coinbase's own words, with other coins."""
+    return dict({"name": "Upcoming Trading Suspension: " + names, "status": "monitoring", "shortlink": "https://stspg.io/x", "incident_updates": [{"body":
+                "We regularly monitor the assets on our exchange to ensure they meet our listing standards. Based on recent reviews, we will suspend trading for Coin One (ONE) & Coin.Two (TWO) "
+                "on %s on or around 2 PM ET.\n\nWhat does this mean for you?" % day}]}, **kw)
 
 
 def spot_product(coin="PEPE", price="100", usd="5000000", **kw):

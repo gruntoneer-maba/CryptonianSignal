@@ -7,6 +7,7 @@ import { problem, t, type Key } from "../i18n";
 import { useMe } from "../me";
 import { attempt, Button, changed, Chip, Confirm, Fact, Facts, Field, go, Loaded, Notice, sayKey, Section, Side, useView } from "../ui";
 import { set } from "./Settings";
+import { Ends } from "./Spot";
 
 const KEYS = "https://portal.cdp.coinbase.com/api-keys/secret";
 const OLD = 5 * 60;     // seconds after which the values are read again when the owner opens this screen
@@ -82,7 +83,7 @@ function Shown({ d }: { d: any }) {
         </Facts>}
         {hidden("cash", "prices", "spot")}
         {s && (!listed.length ? <p class="quiet">{t("coins_none")}</p> : <ul class="rows">{listed.map((c: any) => <li key={c.coin}><div class="row">
-          <span><b>{c.coin}</b><small>{c.price === null ? t("coin_unpriced", { n: amount(c.amount) }) : t("coin_line", { n: amount(c.amount), price: price(c.price), currency: c.currency })}</small></span>
+          <span><b>{c.coin}</b><small>{c.price === null ? t("coin_unpriced", { n: amount(c.amount) }) : t("coin_line", { n: amount(c.amount), price: price(c.price), currency: c.currency })}</small><Ends of={d.ends[c.coin]} /></span>
           <span>{eur(c.value)}</span></div></li>)}</ul>)}
         {s && <p class="quiet">{tiny > 0 && t("coins_tiny", { n: tiny }) + " "}{t("coins_note")}</p>}
       </Section>

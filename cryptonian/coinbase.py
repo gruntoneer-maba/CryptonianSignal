@@ -16,6 +16,7 @@ from typing import Any, Callable, Dict, List, NamedTuple, Optional, Sequence, Tu
 from .bars import HOUR, Bar
 
 BASE = "https://api.coinbase.com/api/v3/brokerage/market"
+NOTICES = "https://status.exchange.coinbase.com/api/v2/incidents.json"      # Coinbase announces here when it will stop trading a coin
 MAX_CANDLES = 300  # Coinbase refuses 350 or more
 ATTEMPTS = 5
 
@@ -73,7 +74,7 @@ class CoinbasePublic:
         self._transport, self._clock, self._sleep, self._attempts = transport, clock, sleep, attempts
 
     def _get(self, path: str, **params: Any) -> Tuple[Any, Optional[int]]:
-        url = BASE + path + ("?" + urllib.parse.urlencode(params, doseq=True) if params else "")
+        url = (path if path.startswith("https:") else BASE + path) + ("?" + urllib.parse.urlencode(params, doseq=True) if params else "")
         for attempt in range(self._attempts):
             try:
                 return self._transport(url)
@@ -131,6 +132,13 @@ class CoinbasePublic:
         if not isinstance(reply, dict) or not reply.get("products"):
             raise DataError("no spot products")
         return reply["products"]
+
+    def notices(self) -> List[Dict[str, Any]]:
+        """The newest 50 notices on the status page of Coinbase's exchange."""
+        reply, _ = self._get(NOTICES)
+        if not isinstance(reply, dict) or not isinstance(reply.get("incidents"), list):
+            raise DataError("no notices")
+        return reply["incidents"]
 
     def price(self, product_id: str) -> float:
         """Last price of any public product, spot included."""
