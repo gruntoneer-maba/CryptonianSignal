@@ -20,11 +20,12 @@ TIED_NAME = re.compile(r"\b(wrapped|staked)\b.*\b(BTC|ETH|SOL|bitcoin|ether(eum)
 TRIAL_USD = 250.0              # the size of the trade whose cost is shown
 DEAR = 0.005                   # a coin whose order book takes more than this from a small round trip is called costly
 FEE = 0.005                    # taker fee until the owner's key shows their own. From secondary sources, December 2026.
+RISEN = 12                     # how many of the day's largest rises are kept, watched or not
 LIST_EVERY, COSTS_EVERY = HOUR, 6 * HOUR
 
 
-def coins(products: Sequence[Dict[str, Any]], now: int) -> List[Dict[str, Any]]:
-    """The dollar pairs that can be traded and are traded enough, the busiest first."""
+def pairs(products: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The dollar pairs that can be traded, however quiet, the busiest first."""
     out = []
     for p in products:
         coin, name = p.get("base_currency_id"), p.get("base_name") or ""
@@ -37,14 +38,23 @@ def coins(products: Sequence[Dict[str, Any]], now: int) -> List[Dict[str, Any]]:
             since = seconds(p["new_at"])
         except (KeyError, TypeError, ValueError):
             continue
-        if usd >= RULES.least_day_usd and price > 0:
+        if price > 0:
             out.append({"coin": coin, "name": name, "price": price, "day_usd": usd, "change": change, "since": since, "limit_only": bool(p.get("limit_only"))})
     return sorted(out, key=lambda c: (-c["day_usd"], c["coin"]))
 
 
+def coins(products: Sequence[Dict[str, Any]], now: int = 0) -> List[Dict[str, Any]]:
+    """Those that are traded enough to be watched."""
+    return [c for c in pairs(products) if c["day_usd"] >= RULES.least_day_usd]
+
+
 def update_list(desk: Desk, source: CoinbasePublic, now: int) -> bool:
     try:
-        desk.put("spot.list", {"ts": now, "coins": coins(source.spot(), now)})
+        products, known = source.spot(), desk.get("spot.list")
+        joined = {c["coin"]: c.get("joined", 0) for c in known["coins"]} if known else None
+        listed = [dict(c, joined=0 if joined is None else joined.get(c["coin"], now)) for c in coins(products)]
+        risen = sorted((c for c in pairs(products) if c["change"] >= RULES.rise), key=lambda c: -c["change"])[:RISEN]
+        desk.put("spot.list", {"ts": now, "coins": listed, "risen": [{k: c[k] for k in ("coin", "change", "day_usd")} for c in risen]})
         return True
     except DataError as e:
         desk.log(now, "SPOT", "SPOT_LIST_FAILED", str(e))
@@ -71,6 +81,31 @@ def update(desk: Desk, source: CoinbasePublic, now: int, deadline: Callable[[], 
             failures += 1
             desk.log(now, coin, "SPOT_BOOK_FAILED", str(e))
     desk.put("spot.costs", {k: v for k, v in costs.items() if now - v["ts"] < 7 * DAY})
+
+
+def why_not_told(desk: Desk, now: float, watched_all_day: bool) -> List[Dict[str, Any]]:
+    """The largest rises of the last day, and for each the alert it caused or the reason that there was none."""
+    known, near = desk.get("spot.list") or {}, desk.get("spot.near", {})
+    listed, told = {c["coin"]: c for c in known.get("coins", ())}, {s["coin"]: s["ts"] for s in reversed(desk.spikes(int(now) - DAY, 500))}
+    out = []
+    for r in known.get("risen", ()):
+        coin, miss, joined = r["coin"], near.get(r["coin"]), (listed.get(r["coin"]) or {}).get("joined", 0)
+        if coin in told:
+            why: Dict[str, Any] = {"why": "TOLD", "ts": told[coin]}
+        elif not tradable(desk, coin):
+            why = {"why": "BARRED"}
+        elif miss and now - miss["ts"] < DAY:
+            why = dict(miss, why="FEW")
+        elif coin not in listed:
+            why = {"why": "THIN"}
+        elif not watched_all_day:
+            why = {"why": "AWAY"}
+        elif now - joined < DAY:
+            why = {"why": "JOINED", "ts": joined}
+        else:
+            why = {"why": "SLOW"}
+        out.append(dict(r, **why))
+    return out
 
 
 # What the owner may do ---------------------------------------------------------------------------------

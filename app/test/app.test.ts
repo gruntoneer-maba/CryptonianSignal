@@ -79,6 +79,7 @@ describe("texts", () => {
     has("status_", codes(python("app.py"), /"(WAITS_FOR_HISTORY|RESEARCH_ONLY|NOT_TESTED|PAUSED|PAPER)"/g));
     has("err_", codes(python("app.py") + python("desk.py"), /Refused\("([A-Z_]+)"\)/g).filter((c) => !["BAD_COIN", "BAD_MOVE", "BAD_NOTE", "NOT_A_SETTING", "NOTHING_TO_REVIEW", "NO_SUCH_VIEW", "NO_SUCH_ENTRY", "ALREADY_CLOSED"].includes(c)));
     has("rule_", codes(/EXITS[^{]*\{([^}]*)\}/.exec(python("spikes.py"))![1]!, /"(\w+)"/g));
+    has("risen_", codes(python("spot.py"), /(?:"why": |why=)"([A-Z]+)"/g));
     has("why_", codes(python("app.py"), /"(NO_STRATEGY_PASSED|NO_SETUP|ALL_BLOCKED)"/g));
     for (const idea of codes(/IDEAS = \((.*)\)/.exec(python("app.py"))![1]!, /"([\w-]+)"/g)) has("", ["name_" + idea, "idea_" + idea, "loser_" + idea]);
   });

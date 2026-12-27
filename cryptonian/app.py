@@ -503,7 +503,8 @@ def spikes(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[st
         fast = {"last": fast["last"], "paused": bool(fast.get("paused")), "coins": fast["coins"], "since": since,
                 "share": max(0.0, 1 - sum(away) / max(1.0, now - since)), "longest": max(away, default=0.0)}
     settings = desk.settings(now)
-    return {"on": settings["spikes"], "fast": fast, "practice": desk.get("fast.practice"), "rows": desk.spikes(now - 30 * DAY, 50), "rules": RULES._replace(rise=settings["spike_rise"])._asdict(),
+    return {"on": settings["spikes"], "fast": fast, "practice": desk.get("fast.practice"), "rows": desk.spikes(now - 30 * DAY, 50),
+            "risen": spot.why_not_told(desk, now, bool(fast and now - fast["since"] >= DAY - HOUR and fast["share"] > 0.99)), "risen_at": (desk.get("spot.list") or {}).get("ts"), "rules": RULES._replace(rise=settings["spike_rise"])._asdict(),
             "rises": RISES, "exits": {k: v._asdict() for k, v in EXITS.items()}, "watched": len((desk.get("spot.list") or {"coins": []})["coins"]), "fee": spot.fee(desk),
             "budget": settings["spot_budget_usd"], "now": now}
 

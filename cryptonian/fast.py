@@ -151,6 +151,7 @@ class Watcher:
         day = max(0.0, self.volume[coin] - amount) * before
         risen = price / before - 1
         if not is_spike(risen, usd, day, ts - self.coins[coin]["since"], None, self.rules):
+            self.missed(coin, ts, risen, usd, day)
             return
         self.told[coin] = ts
         cost = self.cost(coin)
@@ -159,6 +160,14 @@ class Watcher:
         title, body = self.words(coin, spike)
         id = self.desk.save_spike(coin, int(ts), spike)
         self.tell("spike:%s:%d" % (coin, int(ts)), title, body, "spot/%s?spike=%d" % (coin, id), self.quiet, email=False)
+
+    def missed(self, coin: str, ts: float, risen: float, usd: float, day: float) -> None:
+        """Remember a quick rise on too little trading, so that the screen can say why there was no alert. The closest one of the day counts."""
+        need = max(self.rules.least_usd, self.rules.times_usual * usual(day, self.rules))
+        near = {k: v for k, v in self.desk.get("spot.near", {}).items() if ts - v["ts"] < DAY}
+        if risen >= self.rules.rise - 1e-12 and usd < need and usd / need > (near[coin]["usd"] / near[coin]["need"] if coin in near else -1):
+            near[coin] = {"ts": ts, "rise": risen, "usd": usd, "need": need}
+            self.desk.put("spot.near", near)
 
     def cost(self, coin: str) -> Optional[float]:
         """What the order book takes from a small round trip now, or when it was last read."""
