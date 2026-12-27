@@ -13,6 +13,7 @@ import { Calculator } from "./screens/Calculator";
 import { Idea, Ideas } from "./screens/Ideas";
 import { About, Help, More, Welcome } from "./screens/Info";
 import { Entry, Journal, Trade } from "./screens/Journal";
+import { Check } from "./screens/Check";
 import { Coin, Market } from "./screens/Market";
 import { Performance } from "./screens/Performance";
 import { Search } from "./screens/Search";
@@ -35,8 +36,8 @@ const ICONS: Record<string, string> = {
 const Icon = ({ name }: { name: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[name]} stroke-width={name === "more" ? 3 : undefined} /></svg>;
 
 const TABS = ["today", "signals", "market", "journal"], EXTRA = ["calculator", "strategies", "performance", "settings", "help"];
-const UNDER: Record<string, string> = { signal: "signals", coin: "market", spot: "market", spikes: "market", ideas: "market", idea: "market", search: "market", trade: "journal", entry: "journal", about: "help", account: "settings" };
-const STAYS_REAL = ["spot", "spikes", "ideas", "idea", "search"];      // also in made-up mode
+const UNDER: Record<string, string> = { signal: "signals", coin: "market", spot: "market", spikes: "market", ideas: "market", idea: "market", search: "market", check: "market", trade: "journal", entry: "journal", about: "help", account: "settings" };
+const STAYS_REAL = ["spot", "spikes", "ideas", "idea", "search", "check"];      // also in made-up mode
 const SEARCHED = ["signals", "market", "coin", "spot", "spikes", "ideas", "idea"];   // these have the search button
 
 function route() {
@@ -55,6 +56,7 @@ function screen(r: ReturnType<typeof route>): [title: string, body: ComponentChi
     case "ideas": return [t("market"), <Ideas />];
     case "idea": return [r.id, <Idea coin={r.id} />];
     case "search": return [t("search"), <Search from={r.query.get("in")} />];
+    case "check": return r.id ? [t("check_title", { coin: r.id }), <Check coin={r.id} />] : [t("check"), <Search from="spot" check />];
     case "spikes": return [t("spikes"), <Spikes />];
     case "calculator": return [t("calculator"), <Calculator />];
     case "strategies": return [t("strategies"), <Strategies />];

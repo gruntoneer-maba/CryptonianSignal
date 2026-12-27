@@ -10,6 +10,7 @@ import time
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from . import account as own
+from . import buycheck
 from . import desk as d
 from . import ideas as thoughts
 from . import spot
@@ -37,7 +38,7 @@ IDEAS = ("A-trend", "B-breakout", "C-pullback", "D-crowded", "E-basis", "F-squee
 
 
 NO_MARKET = ("settings", "change", "backup", "restore", "forget", "own_account", "journal_note", "spot_market", "search", "ideas", "spikes", "practise")  # these must answer at once
-SPOT_TRADE = ("spot_plan", "spot_buy")   # and these soon
+SPOT_TRADE = ("spot_plan", "spot_buy", "buy_check")   # and these soon
 
 
 def get_scene(recording: Store, desk: Desk, clock: Optional[float] = None, view: str = "") -> Scene:
@@ -572,6 +573,11 @@ def spot_plan(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict
             "exit": settings["spike_exit"], "budget": settings["spot_budget_usd"], "halt": {m: guard(s, desk, m)[0] for m in ("paper", "real")}, "read_only": s.journal is not None}
 
 
+def buy_check(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    """What speaks against buying this coin now, for this much, with this stop."""
+    return buycheck.answer(desk, a.get("coin", ""), a.get("usd"), a.get("stop"), s.clock, guard(s, desk, "real")[0])
+
+
 def spot_buy(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
     _own(s)
     if a.get("money") not in ("paper", "real"):
@@ -627,7 +633,7 @@ def forget(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[st
 
 VIEWS: Dict[str, Callable[[Scene, Desk, Store, Dict[str, Any]], Dict[str, Any]]] = {f.__name__: f for f in (
     today, board, signals, signal, market, coin, calculate, strategies, performance, journal, journal_add, journal_stop, journal_note, journal_close,
-    journal_delete, own_account, spot_market, search, ideas, spikes, practise, spot_plan, spot_buy,
+    journal_delete, own_account, spot_market, search, ideas, spikes, practise, spot_plan, spot_buy, buy_check,
     reviewed, settings, change, backup, restore, forget)}
 
 

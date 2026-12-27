@@ -84,6 +84,7 @@ export function Idea({ coin }: { coin: string }) {
           <p class="quiet">{t("ideas_one")}</p>
         </Section>
         <div class="buttons">
+          <a class="button" href={"#/check/" + coin}>{t("check")}</a>
           {r.listed && <a class="button" href={"#/spot/" + coin}>{t("idea_spot")}</a>}
           {r.sold_in?.length !== 0 && <Button onClick={() => native.browse({ url: `https://www.coinbase.com/advanced-trade/spot/${coin}-${pair}` })}>{t("open_coinbase")}</Button>}
         </div>

@@ -229,6 +229,12 @@ public class EnginePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void checkCoin(PluginCall call) {
+        String coin = call.getString("coin", "");
+        work(call, () -> answer("code", Engine.checkCoin(getContext(), coin)));
+    }
+
+    @PluginMethod
     public void disconnectAccount(PluginCall call) {
         work(call, () -> {
             Engine.disconnectAccount(getContext());

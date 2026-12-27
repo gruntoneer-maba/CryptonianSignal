@@ -156,7 +156,8 @@ export function SpotCoin({ coin, spike }: { coin: string; spike: string | null }
           {c?.limit_only && <Fact name={t("spot_limit_only")}>{t("yes")}</Fact>}
         </Facts>
         <div class="buttons">
-          {!d.read_only && <Button kind="main" onClick={() => setBuying(true)}>{t("bought")}</Button>}
+          <a class="button main" href={"#/check/" + coin}>{t("check")}</a>
+          {!d.read_only && <Button onClick={() => setBuying(true)}>{t("bought")}</Button>}
           <Button onClick={() => native.browse({ url: `https://www.coinbase.com/advanced-trade/spot/${coin}-${pair}` })}>{t("open_coinbase")}</Button>
           {d.futures && <a class="button" href={"#/coin/" + coin}>{t("coin_future")}</a>}
           {!d.budget && <Button onClick={() => go("spikes")}>{t("spot_budget_set")}</Button>}
