@@ -96,7 +96,7 @@ def test_six_quiet_hours_for_each_coin():
 def test_the_fast_filters_never_hide_a_spike(monkeypatch):
     """The candles only rule hours and minutes out. Looking at every single one must find the same spikes."""
     rng = random.Random(5)
-    for case in range(12):
+    for case in range(40):
         rows, price = steady(b=T0 - HOUR), 100.0
         for t in range(T0 - HOUR, T0 + 3 * HOUR, 20):
             price *= math.exp(rng.gauss(0, 0.012))

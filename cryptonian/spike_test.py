@@ -123,7 +123,8 @@ def _busy_fives(h: History, hours: Iterable[int]) -> Iterable[Tuple[int, List[in
             if b is None:
                 continue
             older = next((bars[k] for k in range(f - FIVE, hour - HOUR - 1, -FIVE) if k in bars and k < f - FIVE), None)
-            low = min([b.low] + [x.low for x in (p, older) if x]) if older else 0.0      # 0: the price before is not known here
+            # The price 5 minutes before lies in the part before this one, or is the last one before that.
+            low = min([older.close] + ([p.low] if p else [])) if older else 0.0          # 0: that price is not known here
             if b.high >= low * (1 + RISES[0]) - 1e-12 and (b.volume + (p.volume if p else 0)) * b.high >= _least(h, hour, low):
                 kept.append(f)
         if kept:
@@ -138,16 +139,11 @@ def _busy_minutes(h: History, hour: int, fives: Sequence[int]) -> List[int]:
     for i, (m, b) in enumerate(seen):
         if m - m % FIVE not in fives:
             continue
-        low, usd, k = b.low, 0.0, i
-        while k >= 0 and seen[k][0] >= m - 6 * MINUTE:
-            low = min(low, seen[k][1].low)
-            if seen[k][0] >= m - 5 * MINUTE:
-                usd += seen[k][1].volume * seen[k][1].high
-            k -= 1
-        if k >= 0:
-            low = min(low, seen[k][1].low)
-        else:
-            low = 0.0                                          # the price before is too old to know here
+        # The price 5 minutes before lies in the minute m - 5, or is the last one before it. The minutes beside it count too,
+        # because Coinbase's candles and trade times can differ a little.
+        usd = sum(x.volume * x.high for n, x in seen[max(0, i - 5):i + 1] if n >= m - 5 * MINUTE)
+        older = next((x for n, x in reversed(seen[:i]) if n < m - 6 * MINUTE), None)
+        low = min([older.close] + [x.low for n, x in seen[max(0, i - 6):i] if m - 6 * MINUTE <= n <= m - 4 * MINUTE]) if older else 0.0
         if b.high >= low * (1 + RISES[0]) - 1e-12 and usd >= _least(h, hour, low):
             out.append(m)
     return out

@@ -27,6 +27,7 @@ CANDLES = re.compile(r"/products/([A-Z0-9]+-USD)/candles\?granularity=(\d+)&star
 # Besides the app's list: coins tied to a currency that are gone from Coinbase, and names that say "wrapped" or "staked".
 ALSO_TIED = frozenset("UST MUSD BUSD GYEN RAI".split())
 TIED_WORD = re.compile(r"\b(wrapped|staked)\b", re.I)
+TAKER_BUYS = {"BUY": False, "SELL": True}     # the side of the offer that was waiting, checked against the first address
 PAGE = 1000                # trades in one answer
 BLOCK = 300                # candles in one answer
 FIRST_DAY = 1_577_836_800  # 2020-01-01. Older coins are simply old
@@ -94,18 +95,18 @@ class Archive:
         both = candles is not None and candles[1] in self.traded
         for attempt in range(6):
             with self.turn:
-                host = OTHER if both and self.next[OTHER] < self.next[BASE] else BASE
+                host = OTHER if path.startswith(OTHER) or both and self.next[OTHER] < self.next[BASE] else BASE
                 pause = self.next[host] - time.monotonic()
                 self.next[host] = max(self.next[host], time.monotonic()) + self.gap
                 self.asked += 1
             if pause > 0:
                 time.sleep(pause)
             try:
-                url = BASE + path if host == BASE else "%s/products/%s/candles?granularity=%s&start=%s&end=%s&limit=%d" % (
+                url = path if path.startswith(OTHER) else BASE + path if host == BASE else "%s/products/%s/candles?granularity=%s&start=%s&end=%s&limit=%d" % (
                     OTHER, candles[1], WIDTHS[int(candles[2])], candles[3], candles[4], BLOCK)
                 with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "research-client"}), timeout=30) as r:
                     body = r.read()
-                if host == BASE:
+                if host == BASE or path.startswith(OTHER):
                     return body
                 return json.dumps([[int(c["start"])] + [float(c[k]) for k in ("low", "high", "open", "close", "volume")]
                                    for c in json.loads(body)["candles"]]).encode()
@@ -222,9 +223,55 @@ class History:
                 high = min(high, (page[0][1].t, page[0][0]), key=lambda x: x[1])
         return self._page(high[1])
 
+    def _timed(self, a: int, b: int) -> Dict[int, Trade]:
+        """Trades from `a` to `b` from the second address, which can be asked by time. The newest 1,000 come first."""
+        found: Dict[int, Trade] = {}
+        while True:
+            rows = self.archive.get("%s/products/%s-USD/ticker?limit=%d&start=%d&end=%d" % (OTHER, self.coin, PAGE, a, b))["trades"]
+            new = {int(r["trade_id"]): Trade(when(r["time"]), float(r["price"]), float(r["size"]), TAKER_BUYS[r["side"]]) for r in rows}
+            more = len(new.keys() - found.keys())
+            found.update(new)
+            if len(rows) < PAGE:
+                return found
+            first = int(min(x.t for x in new.values())) + 1
+            if not more or first >= b:
+                raise Unavailable("%s: more trades in a second than one answer holds" % self.coin)
+            b = first
+
+    def _quick(self, a: float, b: float) -> Optional[List[Trade]]:
+        """The same as `trades`, with fewer questions. None if the second address does not know this coin or has a hole here."""
+        if self.coin + "-USD" not in self.archive.traded:
+            return None
+        try:
+            found = self._timed(int(a) - 600, int(b) + 1)
+            for back in (6 * HOUR, 10 * DAY):
+                if any(x.t < a for x in found.values()):
+                    break
+                found.update(self._timed_last(int(a) - back, int(a) + 1))
+        except (Unavailable, KeyError, TypeError, ValueError):
+            return None
+        rows = [found[i] for i in sorted(found) if found[i].t <= b]
+        if not rows or not rows[0].t < a or any(p.t > q.t + 0.001 for p, q in zip(rows, rows[1:])):
+            return None
+        rows.sort(key=lambda x: x.t)                           # some times are a millionth of a second apart in the two addresses
+        whole = range(int(a // MINUTE + 1) * MINUTE, int(b // MINUTE) * MINUTE, MINUTE)
+        if whole:                                              # do the candles know about more trading than this?
+            candles = sum(x.volume for x in (self.bar(MINUTE, m) for m in whole) if x)
+            if abs(sum(x.size for x in rows if whole[0] <= x.t < whole[-1] + MINUTE) - candles) > 0.05 * candles:
+                return None
+        return rows[max(0, bisect_left([x.t for x in rows], a) - 1):]
+
+    def _timed_last(self, a: int, b: int) -> Dict[int, Trade]:
+        rows = self.archive.get("%s/products/%s-USD/ticker?limit=1&start=%d&end=%d" % (OTHER, self.coin, a, b))["trades"]
+        return {int(r["trade_id"]): Trade(when(r["time"]), float(r["price"]), float(r["size"]), TAKER_BUYS[r["side"]]) for r in rows}
+
     def trades(self, a: float, b: float) -> List[Trade]:
         """All trades from `a` to `b`, after the last one before `a`."""
-        b = min(b, self.end - 1e-6)
+        b = min(b, self.end - 2)                               # the answers are asked for in whole seconds
+        quick = self._quick(a, b)
+        return self._slow(a, b) if quick is None else quick
+
+    def _slow(self, a: float, b: float) -> List[Trade]:
         page = self._page_at(b)
         found = [x for x in page if x[1].t <= b]
         while page and page[0][1].t >= a and page[0][0] > 1:
