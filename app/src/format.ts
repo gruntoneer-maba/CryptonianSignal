@@ -23,6 +23,8 @@ export const price = (x: Maybe) =>
 export const compact = (x: Maybe) => (missing(x) ? NONE : "$" + number(x, { notation: "compact", maximumFractionDigits: 1 }));
 export const plain = (x: Maybe, digits = 2, signed = false) =>
   missing(x) ? NONE : number(tidy(x, digits), { minimumFractionDigits: digits, maximumFractionDigits: digits, signDisplay: signed ? "exceptZero" : "auto" });
+/** An amount of a coin: 0.00012345 and 1,250,000 must both be readable. */
+export const amount = (x: Maybe) => (missing(x) ? NONE : number(x, Math.abs(x) >= 1000 ? { maximumFractionDigits: 2 } : { maximumSignificantDigits: 8 }));
 export const times = (x: Maybe) => (missing(x) ? NONE : plain(x) + "×");
 
 export const moment = (ts: number) =>

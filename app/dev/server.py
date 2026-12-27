@@ -104,12 +104,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def on_connectAccount(self, a):
         """No key is needed here. The account is the made-up one from the tests; "trade", "hidden" or "bad" shows what goes wrong."""
-        from tests.test_account import BTC, ETH, Bank, http
+        from tests.test_account import BTC, ETH, Bank, coin, http
         type(self).bank = bank = Bank()
         now = int(time.time())
         for days, product, side, size, price in ((9, BTC, "BUY", 1, 98.0), (8, BTC, "SELL", 1, 101.5), (5, ETH, "SELL", 2, 103.0), (4, ETH, "BUY", 2, 104.0), (1, BTC, "BUY", 1, 100.0)):
             bank.trade(product, now - days * DAY, side, size, price)
         bank.hold(BTC, "LONG", 1)
+        bank.accounts += [coin("SOL", "3.25"), coin("PEPE", "1250000.5"), coin("XRP", "0.00004217"), coin("ODDCOIN", "12")]
+        bank.prices.update({"BTC-USD": "61234.5", "SOL-USD": "142.31", "PEPE-USD": "0.00000912", "XRP-USD": "1.914"})
         if "bad" in a["text"]:
             return {"code": "KEY_NOT_FOUND"}
         if "trade" in a["text"]:

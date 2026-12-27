@@ -42,7 +42,7 @@ jobs:
           ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug --console=plain
       - name: Build the version on the owner's phone, to test the update from it
         run: |
-          git worktree add ../before 611d2ba534956a17d34831f63799d95b4c0a2fc84bff4bad0fbd71a9a68f04b7  # version 0.2.55
+          git worktree add ../before 78f7f36cabf05e9be3c4c0233b80867c726b9f814b29056df30d713b5607f0a7  # version 0.2.58
           (cd ../before/app && npm ci && npm run sync)
           cd ../before/android
           for wait in 30 90 0; do
