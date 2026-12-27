@@ -89,6 +89,16 @@ class Archive:
                 self.unsaved = 0
         return answer
 
+    def has(self, path: str) -> bool:
+        """Is this answer on disk already? Asking for it again must not depend on which address is free."""
+        with self.lock:
+            return self.db.execute("SELECT 1 FROM answers WHERE path=?", (path,)).fetchone() is not None
+
+    def free(self) -> str:
+        """The address that can be asked soonest."""
+        with self.turn:
+            return min((OTHER, BASE), key=lambda host: self.next[host])
+
     def _ask(self, path: str) -> bytes:
         error: Optional[Exception] = None
         candles = CANDLES.fullmatch(path)
@@ -173,12 +183,15 @@ class History:
         return self.block(width, t - t % size).get(t)
 
     # Trades ---------------------------------------------------------------------------------------
+    def _page_path(self, below: int) -> str:
+        return "/products/%s-USD/trades?limit=%d&after=%d" % (self.coin, PAGE, below)
+
     def _page(self, below: int) -> List[Tuple[int, Trade]]:
         """Up to 1,000 trades with ids below `below`, oldest first."""
         if below not in self.pages:
             if len(self.pages) > 200:
                 self.pages.clear()
-            rows = self.archive.get("/products/%s-USD/trades?limit=%d&after=%d" % (self.coin, PAGE, below))
+            rows = self.archive.get(self._page_path(below))
             if not isinstance(rows, list):
                 raise Unavailable("%s: unexpected trades" % self.coin)
             page = sorted((int(r["trade_id"]), Trade(when(r["time"]), float(r["price"]), float(r["size"]), r["side"] == "sell")) for r in rows)
@@ -227,7 +240,16 @@ class History:
         """Trades from `a` to `b` from the second address, which can be asked by time. The newest 1,000 come first."""
         found: Dict[int, Trade] = {}
         while True:
-            rows = self.archive.get("%s/products/%s-USD/ticker?limit=%d&start=%d&end=%d" % (OTHER, self.coin, PAGE, a, b))["trades"]
+            path = "%s/products/%s-USD/ticker?limit=%d&start=%d&end=%d" % (OTHER, self.coin, PAGE, a, b)
+            lowest = min(found) + 50 if found else 0            # trades at the very same moment may be cut off in any order
+            if lowest and not self.archive.has(path) and (self.archive.has(self._page_path(lowest)) or self.archive.free() == BASE):
+                page = self._page(lowest)                       # the first address continues from a known trade
+                found.update((i, x) for i, x in page if x.t >= a)
+                if len(page) < PAGE or page[0][1].t < a:
+                    return found
+                b = int(min(x.t for _, x in page)) + 1
+                continue
+            rows = self.archive.get(path)["trades"]
             new = {int(r["trade_id"]): Trade(when(r["time"]), float(r["price"]), float(r["size"]), TAKER_BUYS[r["side"]]) for r in rows}
             more = len(new.keys() - found.keys())
             found.update(new)

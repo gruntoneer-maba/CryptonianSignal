@@ -6,7 +6,7 @@ import pytest
 
 from cryptonian import spike_test as st
 from cryptonian.bars import DAY, HOUR, Bar
-from cryptonian.spike_history import Trade, when
+from cryptonian.spike_history import BASE, OTHER, History, Trade, when
 from cryptonian.spikes import EXITS
 
 T0 = st.utc(2024, 6, 3) + 12 * HOUR            # a Monday, 13:00 in Ireland
@@ -263,3 +263,58 @@ def test_the_random_moment_is_in_the_week_before_and_in_waking_hours():
     t = [st.random_moment(r, i) for i in range(200)]
     assert all(T0 - 7 * DAY < x <= T0 - HOUR and st.awake(x) for x in t) and len(set(t)) > 190
     assert st.random_moment(r, 1) == st.random_moment(r, 1)
+
+
+class Two:
+    """Both addresses over the same trades. `quicker` says which one has a free place next."""
+    traded = frozenset(["X-USD"])
+
+    def __init__(self, count, quicker):
+        self.rows = [(i + 1, 1_700_000_000 + i // 3 * 2.1) for i in range(count)]       # three trades at each moment
+        self.quicker, self.asked, self.kept = quicker, [], {}
+
+    def has(self, path):
+        return path in self.kept
+
+    def free(self):
+        return self.quicker()
+
+    def get(self, path):
+        import datetime
+        import re
+        if path not in self.kept:
+            self.asked.append(path)
+            stamp = lambda t: datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+            if "candles" in path:
+                width, a, b = (int(x) for x in re.search(r"granularity=(\d+)&start=(\d+)&end=(\d+)", path).groups())
+                sums = {}
+                for _, t in self.rows:
+                    if a <= t < b + width:
+                        sums[int(t) // width * width] = sums.get(int(t) // width * width, 0) + 2
+                self.kept[path] = [[m, 5, 5, 5, 5, v] for m, v in sums.items()]
+            elif "ticker" in path:
+                limit, a, b = (int(x) for x in re.search(r"limit=(\d+)&start=(\d+)&end=(\d+)", path).groups())
+                rows = sorted((r for r in self.rows if a <= r[1] <= b), key=lambda r: (r[1], -r[0]))[-limit:]      # at one moment, the lowest id counts as newest
+                self.kept[path] = {"trades": [{"trade_id": str(i), "time": stamp(t), "price": "5", "size": "2", "side": "BUY" if i % 3 else "SELL"} for i, t in rows]}
+            else:
+                below = int(path.rsplit("=", 1)[1]) if "after" in path else 1 << 60
+                rows = [r for r in self.rows if r[0] < below][-1000:]
+                self.kept[path] = [{"trade_id": i, "time": stamp(t), "price": "5", "size": "2", "side": "buy" if i % 3 else "sell"} for i, t in rows]
+        return self.kept[path]
+
+
+def test_both_addresses_share_a_long_download_and_give_the_same_trades():
+    a, b = 1_700_002_000, 1_700_008_000
+    turns = [0]
+
+    def alternate():
+        turns[0] += 1
+        return OTHER if turns[0] % 2 else BASE
+    one, both = Two(20_000, lambda: OTHER), Two(20_000, alternate)
+    want = History(one, "X", 1_800_000_000).trades(a, b)
+    assert History(both, "X", 1_800_000_000).trades(a, b) == want and len(want) > 8000
+    assert not any("/trades?" in p for p in one.asked)
+    assert sum("/trades?" in p for p in both.asked) >= 3 and sum("/ticker?" in p for p in both.asked) >= 3
+    before = len(both.asked)                                    # a second run asks nothing new, whichever address is free by then
+    both.quicker = lambda: BASE
+    assert History(both, "X", 1_800_000_000).trades(a, b) == want and len(both.asked) == before
