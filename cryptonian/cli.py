@@ -330,6 +330,29 @@ def cmd_spikes(a) -> int:
         archive.close()
 
 
+def cmd_breakouts(a) -> int:
+    from . import breakout_run as run
+    from .spike_history import Archive
+    archive, store = Archive("data/spikes.sqlite", per_second=9), run.Store(Path("data/breakout-test"))
+    try:
+        if a.step == "count":
+            text, enough = run.count(archive, store)
+            print(text + ("" if enough else "\nToo few. The rules say: stop here and ask the owner."))
+            return 0 if enough else 1
+        if a.step != "report":
+            failed = getattr(run, a.step)(archive, store, threads=24)
+            print("failed, run it again: " + " ".join(failed) if failed else "done")
+            return 1 if failed else 0
+        signals, results = run.load(archive, store)
+        out = run.evaluate(signals, results, run.bitcoin_buyer(archive), run.random_buyer(archive))
+        Path("reports").mkdir(exist_ok=True)
+        Path("reports/breakouts.md").write_text(run.render(out, signals, results))
+        print("%s. Read reports/breakouts.md and keep it private." % ("passed lines 1 to 13" if out["passed"] else "failed"))
+        return 0
+    finally:
+        archive.close()
+
+
 def _utc(ts: int) -> str:
     return time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(ts))
 
@@ -353,7 +376,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                            ("freeze", cmd_freeze, "freeze the coin list, once, after 14 days of recorded quotes"),
                            ("evaluate", cmd_evaluate, "apply the approved pass and fail rules"),
                            ("holdout", cmd_holdout, "spend the final holdout on one strategy that passed"),
-                           ("spikes", cmd_spikes, "test whether buying spikes on Coinbase spot would have made money")):
+                           ("spikes", cmd_spikes, "test whether buying spikes on Coinbase spot would have made money"),
+                           ("breakouts", cmd_breakouts, "test whether buying breakouts on Coinbase spot and holding for days would have made money")):
         s = sub.add_parser(name, help=text)
         s.set_defaults(fn=fn)
         if name == "fetch":
@@ -391,6 +415,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             s.add_argument("--strategy", required=True)
         if name == "spikes":
             s.add_argument("step", choices=("find", "follow", "report"))
+        if name == "breakouts":
+            s.add_argument("step", choices=("find", "count", "follow", "report"))
     a = p.parse_args(argv)
     return a.fn(a)
 

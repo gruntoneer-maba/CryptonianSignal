@@ -342,19 +342,19 @@ def near(setting: Setting) -> List[Setting]:
     return [(RISES[j], setting[1]) for j in (at - 1, at + 1) if 0 <= j < len(RISES)] + [(setting[0], SIBLING[setting[1]])]
 
 
-def _weeks(rows: Sequence[Result]) -> List[Tuple[float, int]]:
+def _weeks(rows: Sequence[Any], length: int = 1) -> List[Tuple[float, int]]:
     weeks: Dict[int, List[float]] = {}
     for r in rows:
-        weeks.setdefault((r.t - 4 * DAY) // (7 * DAY), []).append(r.net)      # weeks start on Monday
+        weeks.setdefault((r.t - 4 * DAY) // (7 * length * DAY), []).append(r.net)      # weeks start on Monday
     return [(sum(v), len(v)) for v in weeks.values()]
 
 
-def by_luck(rows: Sequence[Result], draws: int = 20_000, seed: int = 1) -> float:
-    """How often trades without any average profit would have looked this good."""
+def by_luck(rows: Sequence[Any], draws: int = 20_000, seed: int = 1, length: int = 1) -> float:
+    """How often trades without any average profit would have looked this good. Resampled in blocks of `length` weeks."""
     if not rows:
         return 1.0
     found, rng = mean([r.net for r in rows]), random.Random(seed)
-    weeks = [(total - n * found, n) for total, n in _weeks(rows)]
+    weeks = [(total - n * found, n) for total, n in _weeks(rows, length)]
     hits = 0
     for _ in range(draws):
         pick = rng.choices(weeks, k=len(weeks))
