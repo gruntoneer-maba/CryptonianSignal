@@ -22,9 +22,11 @@ CREATE TABLE IF NOT EXISTS signals(key TEXT PRIMARY KEY, ts INTEGER, signal TEXT
 CREATE TABLE IF NOT EXISTS alerts(key TEXT PRIMARY KEY, ts INTEGER, title TEXT, body TEXT, mailed INTEGER) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS fills(id TEXT PRIMARY KEY, ts INTEGER, fill TEXT) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS spikes(id INTEGER PRIMARY KEY, ts INTEGER, coin TEXT, spike TEXT);
+CREATE TABLE IF NOT EXISTS bursts(id INTEGER PRIMARY KEY, ts INTEGER, coin TEXT, spike TEXT);
 """
 
 LOOSEN_DELAY = DAY
+VOLUME_TIMES = (20, 50, 100)     # times the usual volume, from which the owner may be told
 _R = RiskLimits()
 # Numbers where more means more risk, with their defaults. The caps are enforced by RiskLimits as well.
 RISK_DEFAULTS: Dict[str, Optional[float]] = {
@@ -40,6 +42,7 @@ PLAIN_DEFAULTS: Dict[str, Any] = {
     "quiet": {"on": False, "from": "22:00", "to": "07:00"},
     "alert_signals": True, "alert_warnings": True,
     "spikes": False, "spike_wifi": False, "spike_rise": RISES[0], "spike_exit": DEFAULT_EXIT,
+    "volume_alerts": False, "volume_times": 50,
     "language": "auto", "theme": "dark", "motion": True, "demo": False, "welcomed": False,
 }
 FLAGS = ("NO_SIGNAL", "OVER_RISK", "OVER_LEVERAGE", "AVERAGED_DOWN", "WIDENED_STOP", "DURING_COOLDOWN", "OVER_BUDGET")
@@ -47,6 +50,17 @@ FLAGS = ("NO_SIGNAL", "OVER_RISK", "OVER_LEVERAGE", "AVERAGED_DOWN", "WIDENED_ST
 
 class Refused(ValueError):
     """The request breaks a rule. The message is a code that the screens translate."""
+
+
+def follows_live(settings: Dict[str, Any]) -> bool:
+    """Does the owner want live prices? Spikes and unusual volume share one connection."""
+    return settings["spikes"] or settings["volume_alerts"]
+
+
+def _seen(table: str) -> str:
+    if table not in ("spikes", "bursts"):
+        raise ValueError(table)
+    return table
 
 
 class Desk(Store):
@@ -113,7 +127,7 @@ class Desk(Store):
         elif key in PLAIN_DEFAULTS:
             if type(value) is not type(PLAIN_DEFAULTS[key]):
                 raise Refused("NOT_A_SETTING")
-            if key == "coins" and not (value and set(value) <= set(CONTRACTS)) or key == "spike_rise" and value not in RISES or key == "spike_exit" and value not in EXITS:
+            if key == "coins" and not (value and set(value) <= set(CONTRACTS)) or key == "spike_rise" and value not in RISES or key == "spike_exit" and value not in EXITS or key == "volume_times" and value not in VOLUME_TIMES:
                 raise Refused("NOT_A_SETTING")
             looser = False
         else:
@@ -178,21 +192,21 @@ class Desk(Store):
     def recent_alerts(self, count: int = 30) -> List[Dict[str, Any]]:
         return [dict(r) for r in self.db.execute("SELECT key, ts, title, body FROM alerts ORDER BY ts DESC, key LIMIT ?", (count,))]
 
-    # spikes, kept for a later test ----------------------------------------------------------------
-    def save_spike(self, coin: str, ts: int, spike: Dict[str, Any]) -> int:
+    # spikes, and bursts of trading: two tables of the same shape, kept for the scorecard ------------
+    def save_spike(self, coin: str, ts: int, spike: Dict[str, Any], table: str = "spikes") -> int:
         with self.db:
-            self.db.execute("DELETE FROM spikes WHERE ts<?", (ts - 400 * DAY,))
-            return self.db.execute("INSERT INTO spikes(ts, coin, spike) VALUES(?,?,?)", (ts, coin, json.dumps(spike))).lastrowid
+            self.db.execute("DELETE FROM %s WHERE ts<?" % _seen(table), (ts - 400 * DAY,))
+            return self.db.execute("INSERT INTO %s(ts, coin, spike) VALUES(?,?,?)" % _seen(table), (ts, coin, json.dumps(spike))).lastrowid
 
-    def score_spike(self, id: int, score: Dict[str, Any]) -> None:
+    def score_spike(self, id: int, score: Dict[str, Any], table: str = "spikes") -> None:
         """What the coin did afterwards, see score.py. The alert itself stays as it was."""
         with self.db:
-            spike = json.loads(self.db.execute("SELECT spike FROM spikes WHERE id=?", (id,)).fetchone()[0])
-            self.db.execute("UPDATE spikes SET spike=? WHERE id=?", (json.dumps(dict(spike, score=score)), id))
+            spike = json.loads(self.db.execute("SELECT spike FROM %s WHERE id=?" % _seen(table), (id,)).fetchone()[0])
+            self.db.execute("UPDATE %s SET spike=? WHERE id=?" % _seen(table), (json.dumps(dict(spike, score=score)), id))
 
-    def spikes(self, since: int = 0, count: int = 50) -> List[Dict[str, Any]]:
+    def spikes(self, since: int = 0, count: int = 50, table: str = "spikes") -> List[Dict[str, Any]]:
         return [dict(json.loads(r["spike"]), id=r["id"], ts=r["ts"], coin=r["coin"])
-                for r in self.db.execute("SELECT * FROM spikes WHERE ts>=? ORDER BY ts DESC, id DESC LIMIT ?", (since, count))]
+                for r in self.db.execute("SELECT * FROM %s WHERE ts>=? ORDER BY ts DESC, id DESC LIMIT ?" % _seen(table), (since, count))]
 
     # backup ---------------------------------------------------------------------------------------
     def dump(self) -> Dict[str, Any]:
@@ -230,7 +244,7 @@ class Desk(Store):
 
     def forget_everything(self) -> None:
         with self.db:
-            for t in ("kv", "journal", "signals", "alerts", "fills", "spikes"):
+            for t in ("kv", "journal", "signals", "alerts", "fills", "spikes", "bursts"):
                 self.db.execute("DELETE FROM " + t)
 
 

@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from . import account as own
+from . import bursts as volume
 from . import buycheck
 from . import desk as d
 from . import ideas as thoughts
@@ -41,7 +42,7 @@ PAPER_NEEDS = {"days": 56, "signals": 30}
 IDEAS = ("A-trend", "B-breakout", "C-pullback", "D-crowded", "E-basis", "F-squeeze")
 
 
-NO_MARKET = ("settings", "change", "backup", "backup_file", "restore", "forget", "own_account", "journal_note", "spot_market", "scorecard", "search", "stops", "stop_set", "ideas", "spikes", "practise")  # these must answer at once
+NO_MARKET = ("settings", "change", "backup", "backup_file", "restore", "forget", "own_account", "journal_note", "spot_market", "scorecard", "bursts", "search", "stops", "stop_set", "ideas", "spikes", "practise")  # these must answer at once
 SPOT_TRADE = ("spot_plan", "spot_buy", "buy_check")   # and these soon
 
 
@@ -512,7 +513,7 @@ def own_account(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Di
 
 def stops(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
     """The coins in the owner's account, each with its stop alert or without one."""
-    return own_stops.view(desk, s.clock, desk.settings(s.clock)["spikes"])
+    return own_stops.view(desk, s.clock, d.follows_live(desk.settings(s.clock)))
 
 
 def stop_set(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
@@ -544,9 +545,9 @@ def search(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[st
     return {"label": REAL, "ts": (desk.get("spot.all") or {}).get("ts"), "rows": rows}
 
 
-def spikes(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
-    """How well the watch works, and what it has seen."""
-    fast, now = desk.get("fast"), s.clock
+def _live(desk: Desk, now: float) -> Tuple[Optional[Dict[str, Any]], float]:
+    """How well the live watch works, and what time it is."""
+    fast = desk.get("fast")
     if fast:
         now -= fast.get("lag", 0)                      # Coinbase's time: the phone's own clock may be wrong
         since = max(fast["since"], now - DAY)
@@ -555,6 +556,20 @@ def spikes(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[st
         away = [min(b, g[0] + g[1]) - max(since, g[0]) for g in fast["gaps"] for b in (now,) if g[0] + g[1] > since]
         fast = {"last": fast["last"], "paused": bool(fast.get("paused")), "coins": fast["coins"], "since": since,
                 "share": max(0.0, 1 - sum(away) / max(1.0, now - since)), "longest": max(away, default=0.0)}
+    return fast, now
+
+
+def bursts(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    """The last reading of every coin's trading, and the bursts that the live watch has seen."""
+    fast, now = _live(desk, s.clock)
+    settings = desk.settings(s.clock)
+    return dict(volume.view(desk), on=settings["volume_alerts"], live=d.follows_live(settings), fast=fast, seen=desk.spikes(int(now) - 30 * DAY, 50, "bursts"), watched=len((desk.get("spot.list") or {"coins": []})["coins"]),
+                times=d.VOLUME_TIMES, from_times=volume.UNUSUAL, least_usd=volume.LEAST_USD, least_day_usd=RULES.least_day_usd, now=now)
+
+
+def spikes(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    """How well the watch works, and what it has seen."""
+    fast, now = _live(desk, s.clock)
     settings = desk.settings(now)
     return {"on": settings["spikes"], "fast": fast, "practice": desk.get("fast.practice"), "rows": desk.spikes(now - 30 * DAY, 50),
             "risen": spot.why_not_told(desk, now, bool(fast and now - fast["since"] >= DAY - HOUR and fast["share"] > 0.99)), "risen_at": (desk.get("spot.list") or {}).get("ts"), "rules": RULES._replace(rise=settings["spike_rise"])._asdict(),
@@ -564,7 +579,7 @@ def spikes(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[st
 
 def scorecard(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
     """What became of the alerts, an hour and a day later."""
-    return score.view(desk, s.clock)
+    return score.view(desk, s.clock, "bursts" if a.get("of") == "bursts" else "spikes")
 
 
 def practise(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
@@ -581,13 +596,14 @@ def spot_plan(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict
     listed = next((x for x in (desk.get("spot.list") or {"coins": []})["coins"] if x["coin"] == name), None)
     c = listed or spot.every(desk).get(name)
     seen = next((x for x in desk.spikes(s.clock - 30 * DAY, 500) if x["coin"] == name and a.get("spike") in (None, x["id"])), None)
-    if not c and not seen:
+    burst = next((x for x in desk.spikes(s.clock - 30 * DAY, 500, "bursts") if x["coin"] == name and x["id"] == a.get("volume")), None)
+    if not c and not seen and not burst:
         raise Refused("NO_SUCH_COIN")
     settings, fee = desk.settings(s.clock), spot.fee(desk)
     book = seen["cost"] if seen and seen["cost"] is not None else (desk.get("spot.costs", {}).get(name) or {}).get("share")
     exits = {k: dict(v._asdict(), loss=-after_costs(first_stop(1.0, v) - 1, book or 0.0, fee["share"]), most={m: spot.most(desk, s.clock, m, book or 0.0, k) for m in ("paper", "real")})
              for k, v in EXITS.items()}
-    return {"coin": name, "watched": listed is not None, "least_day_usd": RULES.least_day_usd, "futures": name in CONTRACTS, "ends": spot.ends(desk).get(name), "row": c, "spike": seen, "book": book, "even": break_even(book or 0.0, fee["share"]), "fee": fee, "sold_in": spot.sold_in(desk, name), "exits": exits,
+    return {"coin": name, "watched": listed is not None, "least_day_usd": RULES.least_day_usd, "futures": name in CONTRACTS, "ends": spot.ends(desk).get(name), "row": c, "spike": seen, "burst": burst, "book": book, "even": break_even(book or 0.0, fee["share"]), "fee": fee, "sold_in": spot.sold_in(desk, name), "exits": exits,
             "exit": settings["spike_exit"], "budget": settings["spot_budget_usd"], "halt": {m: guard(s, desk, m)[0] for m in ("paper", "real")}, "read_only": s.journal is not None}
 
 
@@ -659,7 +675,7 @@ def forget(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[st
 
 VIEWS: Dict[str, Callable[[Scene, Desk, Store, Dict[str, Any]], Dict[str, Any]]] = {f.__name__: f for f in (
     today, board, signals, signal, market, coin, calculate, strategies, performance, journal, journal_add, journal_stop, journal_note, journal_close,
-    journal_delete, own_account, stops, stop_set, spot_market, search, ideas, spikes, scorecard, practise, spot_plan, spot_buy, buy_check,
+    journal_delete, own_account, stops, stop_set, spot_market, search, ideas, spikes, bursts, scorecard, practise, spot_plan, spot_buy, buy_check,
     reviewed, settings, change, backup, backup_file, restore, forget)}
 
 

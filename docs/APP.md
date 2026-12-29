@@ -74,13 +74,14 @@ it takes limit orders only. These lines are judgement, not test results, and the
 | Your limits | A daily, weekly or 10% loss limit is reached |
 | Your open trade | Funding is expensive, margin went up, or the weekly closure is near |
 | Spike | A spot coin jumps, see below. News, not a signal |
-| Stop of a coin you own | A coin in the connected Coinbase account traded at or below the price you chose. Checked every ten minutes, and live while the spike alerts are on |
+| Unusual volume | A spot coin trades many times its usual volume in five minutes, see below. News, not a signal. Off at first |
+| Stop of a coin you own | A coin in the connected Coinbase account traded at or below the price you chose. Checked every ten minutes, and live while spike or volume alerts are on |
 | No stop alert | A new coin worth more than €1 appears in that account. Asked once |
 | Your spot coin | The price reaches your target or stop, turns back from its high, or the hour is over |
 | Recording stalled | Nothing saved for 45 minutes |
 
 Alerts can be late or missing. **They don't replace a stop order at Coinbase.** Quiet hours remove the sound, not the
-alert. Spike alerts rest in quiet hours, except for a spot coin you hold.
+alert. Spike and volume alerts rest in quiet hours, except for a spot coin you hold.
 
 Email goes from the phone straight to [resend.com](https://resend.com), with a key of your own that may only send.
 Resend's test sender delivers only to the address of your own account. The key is encrypted by the Android Keystore
@@ -117,6 +118,20 @@ average, before and after fees. The alert tells you what happened. It is not a L
   every six hours. The `limit_only` mark is not used for this, because Coinbase also sets it for other reasons.
 - **After you buy.** The app can't see spot purchases. You enter one, choose one of four exit rules, and get an alert when
   it is reached. The failed backtest covered all four. The budget for spot and the risk limit cap the suggested amount.
+
+## Unusual volume
+
+**Information, not a signal, and not tested.** `bursts.py` compares what each watched coin traded in the last five minutes with
+its own average for five minutes over the last 24 hours. Large volume does not say where the price goes next, so the price change
+over the same minutes always stands beside it. The spike rule is not touched by any of this.
+
+- **The list** asks Coinbase for the minute candles of every watched coin when the page opens, one after another, which takes about
+  ten seconds. From 10 times the usual and $50,000 a coin is listed as unusual. The others follow below.
+- **The alerts** are off at first. `fast.py` adds up how much the 24-hour volume of a coin grew from message to message. That is
+  only an estimate, so the candles are asked before anything is told. The owner chooses 20, 50 or 100 times the usual. Then six
+  hours of silence for that coin, and no second alert within ten minutes of a spike alert about it.
+- **The record.** While live prices are on, for either kind of alert, each burst is kept, and the scorecard shows on its second
+  tab what buying after it was worth, by the same rules as for spikes. Coins with a rising and with a falling price are counted apart.
 
 ## Ideas
 

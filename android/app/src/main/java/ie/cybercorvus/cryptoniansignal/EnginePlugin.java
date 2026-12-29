@@ -239,6 +239,11 @@ public class EnginePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void readVolumes(PluginCall call) {
+        work(call, () -> answer("code", Engine.readVolumes(getContext())));
+    }
+
+    @PluginMethod
     public void disconnectAccount(PluginCall call) {
         work(call, () -> {
             Engine.disconnectAccount(getContext());
