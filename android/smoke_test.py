@@ -360,6 +360,7 @@ def run(old_apk, apk):
     wait("a coin that is not watched opens, with a warning", shows("Thinly traded, not watched"))
     tap("Check before I buy", scrolling=True)
     wait("the check reads the order book from Coinbase and shows the costs", shows("What it costs"))
+    wait("amounts are in euros, at a rate the phone read from Coinbase", lambda: any("€" in t for t in screen()) and not shows("There is no euro rate yet")())
     shot("04-check")
     shell("input keyevent BACK")
     wait("the back button returns to the coin", shows("Thinly traded, not watched"))

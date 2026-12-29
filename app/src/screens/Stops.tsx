@@ -2,9 +2,10 @@
 import { useState } from "preact/hooks";
 import { badge } from "../board/parts";
 import { ask, native } from "../engine";
-import { eur, moment, percent, price, typed } from "../format";
+import { eur, moment, percent, price } from "../format";
 import { t } from "../i18n";
-import { attempt, Button, changed, Choice, Fact, Facts, Field, go, Loaded, Notice, say, Section, Sheet, useView } from "../ui";
+import { attempt, Button, changed, Choice, Fact, Facts, go, Loaded, Notice, say, Section, Sheet, useView } from "../ui";
+import { At, MoneyField, useDollars } from "./Price";
 import { Ends } from "./Spot";
 
 const cut = (of: number, share: number) => Number((of * (1 - share)).toPrecision(4));
@@ -36,7 +37,7 @@ export function Stops() {
           <li key={r.coin}><button type="button" class="row coin-row" onClick={() => setOpen(r.coin)} disabled={!r.price && !r.stop}>
             <i class="round" style={badge(r.coin)} aria-hidden="true">{r.coin.slice(0, 5)}</i>
             <span><b>{r.coin}</b><State r={r} /><Ends of={r.ends} /></span>
-            <span>{eur(r.value)}{r.price && <small>${price(r.price)}</small>}</span>
+            <span>{eur(r.value)}{r.price && <small>{price(r.price)}</small>}</span>
           </button></li>
         ))}</ul></Section>}
         <p class="quiet">{t(d.live ? "stops_live" : "stops_rounds")}</p>
@@ -58,21 +59,21 @@ function State({ r }: { r: any }) {
 }
 
 function Edit({ r, shares, onClose }: { r: any; shares: number[]; onClose: () => void }) {
-  const [text, setText] = useState(r.stop ? String(r.stop.price) : ""), at = typed(text), under = at !== null && at > 0 && r.price && at < r.price;
+  const field = useDollars(r.stop ? r.stop.price : null, "eur"), at = field.usd, under = at !== null && at > 0 && r.price && at < r.price;
   const save = async (x: number | null) => { if (await put(r.coin, x)) { await native.watch(); onClose(); changed(); } };
   return (
     <Sheet title={t("stops_edit", { coin: r.coin })} onClose={onClose}>
       <div class="form">
         {r.price && <>
-          <p>{t("stops_price", { price: price(r.price) })}</p>
-          <div class="buttons">{shares.map((x) => <Button key={x} onClick={() => setText(String(cut(r.price, x)))}>{"−" + percent(x, 0)}</Button>)}</div>
-          <Field label={t("stops_field")} inputMode="decimal" value={text} onInput={setText} error={text && !under ? t("err_STOP_NOT_BELOW") : null} />
+          <p>{t("stops_price", { price: price(r.price) })} <At x={[r.price]} /></p>
+          <div class="buttons">{shares.map((x) => <Button key={x} onClick={() => field.set(cut(r.price, x))}>{"−" + percent(x, 0)}</Button>)}</div>
+          <MoneyField label={t("stops_field")} of={field} error={field.text && !under ? t("err_STOP_NOT_BELOW") : null} />
           {under && <Facts>
             <Fact name={t("stops_below")}>{percent(1 - at / r.price, 1)}</Fact>
             {r.value && <Fact name={t("stops_loss")} note={t("stops_loss_note")}>{eur(-r.value * (1 - at / r.price), true)}</Fact>}
           </Facts>}
         </>}
-        <p class="quiet">{t("stops_rule")}</p>
+        <p class="quiet">{t("stops_rule")} {t("stops_drift")}</p>
         <div class="buttons">
           {r.price && <Button kind="main" disabled={!under} onClick={() => save(at)}>{t("save")}</Button>}
           {r.stop && <Button onClick={() => save(null)}>{t("stops_remove")}</Button>}

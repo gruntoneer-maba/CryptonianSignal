@@ -1,6 +1,7 @@
 /** More, Help, About and the first run. */
 import { useEffect, useRef, useState } from "preact/hooks";
 import { ask, native } from "../engine";
+import { inText } from "../format";
 import { language, t, type Key } from "../i18n";
 import { MANUAL, SECTIONS } from "../i18n/manual";
 import { useMe } from "../me";
@@ -19,7 +20,7 @@ export function Help({ open }: { open: string }) {
   useEffect(() => { wanted.current?.scrollIntoView({ block: "start" }); }, []);
   const [query, setQuery] = useState("");
   const words = plainText(query).split(/\s+/).filter(Boolean);
-  const sections = MANUAL[language()], found = sections.filter(([title, text]) => words.every((w) => plainText(title + " " + text).includes(w)));
+  const sections = MANUAL[language()].map(([title, text]) => [title, inText(text)] as const), found = sections.filter(([title, text]) => words.every((w) => plainText(title + " " + text).includes(w)));
   return <>
     <Field label={t("help_search")} type="search" value={query} onInput={setQuery} />
     {found.map(([title, text]) => <details key={title} ref={title === sections[asked ?? -1]?.[0] ? wanted : undefined} open={words.length > 0 || title === sections[asked ?? -1]?.[0]}><summary>{title}</summary><div>{text.split("\n").map((p) => <p key={p}>{p}</p>)}</div></details>)}

@@ -2,7 +2,7 @@
 import { badge, Change } from "../board/parts";
 import { Lines } from "../charts";
 import { native } from "../engine";
-import { day, moment, percent, plain, price } from "../format";
+import { day, moment, money, percent, price } from "../format";
 import { language, t, type Key } from "../i18n";
 import { Button, Fact, Facts, Loaded, Notice, Section, useView } from "../ui";
 import { Ends, endsText, Halves } from "./Spot";
@@ -29,7 +29,7 @@ export function Ideas() {
           <Result g={d.groups.new} d={d} />
           <Coins rows={of("new")} />
         </Section>
-        <p class="quiet">{t("ideas_rule", { usd: "$" + plain(d.stake, 0), fee: percent(d.fee.share, 2) })}</p>
+        <p class="quiet">{t("ideas_rule", { usd: money(d.stake, 0), fee: percent(d.fee.share, 2) })}</p>
         <p class="quiet">{t("ideas_updated", { date: day(date(d.updated)) })}</p>
       </>;
     }}</Loaded></>;
@@ -45,7 +45,7 @@ function Result({ g, d }: { g: any; d: any }) {
       <Fact name={t("curve_cash")}>{percent(0, 1)}</Fact>
       <Fact name={t("ideas_ahead")}>{t("ideas_of", { n: g.ahead, all: g.n })}</Fact>
     </Facts>
-    <p class="quiet">{t(g.early ? "ideas_early" : "ideas_few", { date: day(g.first_look), usd: "$" + plain(d.stake, 0) })}</p>
+    <p class="quiet">{t(g.early ? "ideas_early" : "ideas_few", { date: day(g.first_look), usd: money(d.stake, 0) })}</p>
   </>;
 }
 

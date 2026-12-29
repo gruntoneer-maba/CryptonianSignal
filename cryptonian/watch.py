@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 
 from . import account as own
 from . import desk as d
-from . import ideas, score, spot, stops
+from . import euro, ideas, score, spot, stops
 from .app import active_signals, describe, guard, next_closure
 from .approved import APPROVED, Approved
 from .bars import DAY, HOUR
@@ -49,7 +49,7 @@ TEXTS = {
         "key_title": "Coinbase key deleted", "key": "The key in this app can now trade or move money, so the app deleted it. Delete it at Coinbase too, and create one that can only view.",
         "spike_title": "{coin} is up {rise} in 5 minutes",
         "spike": "Now {price}. {usd} traded in those 5 minutes, {times} times the usual. This is news, not a buy signal: on past prices, buying spikes like this lost money on average.",
-        "spike_costs": " It must rise another {even} just to pay both fees and the spread.", "spike_most": " Your limits allow at most ${most}.", "spike_none": " Your limits allow no purchase now.",
+        "spike_costs": " It must rise another {even} just to pay both fees and the spread.", "spike_most": " Your limits allow at most {most}.", "spike_none": " Your limits allow no purchase now.",
         "spike_ends_at": "Warning: Coinbase says it stops trading this coin on {time}. After that you can't sell it there. ", "spike_ends": "Warning: Coinbase says it will stop trading this coin. After that you can't sell it there. ",
         "spike_halt": " Your loss limit is in force: no new trades.",
         "exit_STOP": "{coin} has fallen to your stop", "exit_TRAIL": "{coin} has turned back from its high", "exit_TARGET": "{coin} has reached your target", "exit_TIME": "Your hour in {coin} is over",
@@ -76,7 +76,7 @@ TEXTS = {
         "key_title": "Cheia Coinbase a fost ștearsă", "key": "Cheia din aplicație poate acum să tranzacționeze sau să mute bani, așa că aplicația a șters-o. Șterge-o și la Coinbase și creează una care poate doar să vadă.",
         "spike_title": "{coin} a crescut cu {rise} în 5 minute",
         "spike": "Acum {price}. În aceste 5 minute s-au tranzacționat {usd}, de {times} ori mai mult ca de obicei. Este o știre, nu un semnal de cumpărare: pe prețuri trecute, cumpărarea la astfel de salturi a pierdut bani în medie.",
-        "spike_costs": " Trebuie să mai crească cu {even} doar ca să acopere ambele comisioane și spreadul.", "spike_most": " Limitele tale permit cel mult ${most}.", "spike_none": " Limitele tale nu permit nicio cumpărare acum.",
+        "spike_costs": " Trebuie să mai crească cu {even} doar ca să acopere ambele comisioane și spreadul.", "spike_most": " Limitele tale permit cel mult {most}.", "spike_none": " Limitele tale nu permit nicio cumpărare acum.",
         "spike_ends_at": "Atenție: Coinbase anunță că oprește tranzacționarea acestei monede pe {time}. După aceea nu o mai poți vinde acolo. ", "spike_ends": "Atenție: Coinbase anunță că va opri tranzacționarea acestei monede. După aceea nu o mai poți vinde acolo. ",
         "spike_halt": " Limita ta de pierdere este activă: fără tranzacții noi.",
         "exit_STOP": "{coin} a scăzut la stopul tău", "exit_TRAIL": "{coin} s-a întors de la maxim", "exit_TARGET": "{coin} a atins ținta ta", "exit_TIME": "Ora ta în {coin} s-a încheiat",
@@ -171,13 +171,13 @@ def signal_alerts(s: Scene, desk: Desk, phone: Phone) -> List[Alert]:
         late = (s.clock - g.time) // 60
         tail = phone.say("late", minutes=late) if late > 30 else ""
         if g.action == "EXIT":
-            out.append((x["key"], phone.say("EXIT", coin=g.underlying), phone.say("exit", strategy=name, reason=g.reason) + tail))
+            out.append((x["key"], phone.say("EXIT", coin=g.underlying), phone.say("exit", strategy=name, reason=euro.reason(g.reason, s.eurusd)) + tail))
             continue
         paper, own = x["accounts"]["paper"], x["accounts"]["real"]
         if paper is None or paper["blocked"]:
             continue
         desk.remember_signal(x["key"], g.time, x)
-        body = phone.say("entry", strategy=name, low="%.6g" % x["zone"][0], high="%.6g" % x["zone"][1], stop="%.6g" % g.stop,
+        body = phone.say("entry", strategy=name, low=euro.price(x["zone"][0], s.eurusd), high=euro.price(x["zone"][1], s.eurusd), stop=euro.price(g.stop, s.eurusd),
                          until=phone.time(x["expires"]), contracts=paper["contracts"], loss="%.0f" % (paper["loss_eur"] or 0))
         if own:
             body += phone.say("real_no") if own["blocked"] else phone.say("real_ok", contracts=own["contracts"])
@@ -208,7 +208,7 @@ def trade_alerts(s: Scene, desk: Desk, phone: Phone) -> List[Alert]:
         since = [b for b in s.candles.get(coin) or () if b.start >= e["opened"]]
         worst = min([x["last"]] + [b.low for b in since]) if side > 0 else max([x["last"]] + [b.high for b in since])
         if e["stop"] is not None and (worst - e["stop"]) * side <= 0:
-            out.append(("%s:stop:%s" % (id, e["stop"]), phone.say("stop_title", coin=coin), phone.say("stop", price="%.6g" % x["last"], stop="%.6g" % e["stop"])))
+            out.append(("%s:stop:%s" % (id, e["stop"]), phone.say("stop_title", coin=coin), phone.say("stop", price=euro.price(x["last"], s.eurusd), stop=euro.price(e["stop"], s.eurusd))))
         notional = spec.notional(x["last"], int(e["contracts"]))
         cost = side * notional * (x["funding_rate"] or 0.0) * 24
         if cost > 0.1 * max(d.risk_of(e), 1e-9) and s.eurusd:
@@ -228,7 +228,7 @@ def trade_alerts(s: Scene, desk: Desk, phone: Phone) -> List[Alert]:
 
 def own_coin_alerts(desk: Desk, phone: Phone, source: CoinbasePublic, now: int, deadline: Callable[[], bool]) -> List[Alert]:
     """Coins at Coinbase that have reached their stop, and an offer for those that have none."""
-    out = [(stops.key(coin, s), phone.say("stop_title", coin=coin), phone.say("stop", price="%.6g" % price, stop="%.6g" % s["price"])) for coin, s, price in stops.check(desk, source, now, deadline)]
+    out = [(stops.key(coin, s), phone.say("stop_title", coin=coin), phone.say("stop", price=euro.price(price, euro.rate(desk)), stop=euro.price(s["price"], euro.rate(desk)))) for coin, s, price in stops.check(desk, source, now, deadline)]
     bare = stops.offer(desk, now)
     if bare:
         out.append(("offer:%d" % now, phone.say("offer_title"), phone.say("offer", coins=", ".join(bare[:12]) + (" …" if len(bare) > 12 else ""))))

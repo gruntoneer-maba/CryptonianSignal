@@ -3,10 +3,11 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { fromBase64 } from "../backup";
 import { EngineError, native } from "../engine";
-import { amount, eur, moment, plain, price } from "../format";
+import { amount, eur, euroPrice, inEuro, moment, money, plain, price } from "../format";
 import { problem, t, type Key } from "../i18n";
 import { useMe } from "../me";
 import { attempt, Button, changed, Chip, Confirm, Fact, Facts, Field, go, Loaded, Notice, sayKey, Section, Side, useView } from "../ui";
+import { At } from "./Price";
 import { set } from "./Settings";
 import { Ends } from "./Spot";
 
@@ -65,7 +66,10 @@ function Shown({ d }: { d: any }) {
   const usable = d.size_eur > 0 ? Math.floor(d.size_eur * 100) / 100 : null;
   const seen = (x: number | null) => x === null || Math.abs(x) >= 0.005;      // less than that would read 0.00
   const listed = (s?.coins ?? []).filter((c: any) => seen(c.value)), tiny = (s?.coins.length ?? 0) - listed.length;
-  const dollars = (x: number, signed = false) => plain(x, 2, signed) + " " + (f?.currency ?? "USD");
+  // The futures account is kept in dollars, so its figures stand below in small print, to compare with Coinbase.
+  const both = (x: number, signed = false) => (inEuro() && f?.currency !== "EUR" ? <>{money(x, 2, signed)}<small>{plain(x, 2, signed)} {f?.currency ?? "USD"}</small></> : plain(x, 2, signed) + " " + (f?.currency ?? "USD"));
+  const cash = (currency: string, x: number) => { const own = `${plain(x)} ${currency}`; return currency.startsWith("EUR") || !inEuro() ? own : <>{money(x)}<small>{own}</small></>; };
+  const each = (c: any) => (c.currency.startsWith("EUR") ? euroPrice(c.price) : price(c.price));
   const hidden = (...parts: ("cash" | "prices" | "spot" | "futures")[]) => parts.filter((x) => missing[x])
     .map((x) => <Notice key={x} kind="warn" title={t(`${x}_hidden` as Key)} text={problem(new EngineError(missing[x]))} />);
   return <>
@@ -83,11 +87,11 @@ function Shown({ d }: { d: any }) {
       <Section title={t("spot")}>
         {s && <Facts>
           <Fact name={t("spot_total")} note={s.whole ? undefined : t("spot_total_part")} strong>{eur(s.total)}</Fact>
-          {k.cash.filter(([, x]: [string, number]) => seen(x)).map(([currency, x]: [string, number]) => <Fact key={currency} name={`${t("account_cash")}, ${currency}`}>{plain(x)}</Fact>)}
+          {k.cash.filter(([, x]: [string, number]) => seen(x)).map(([currency, x]: [string, number]) => <Fact key={currency} name={`${t("account_cash")}, ${currency}`}>{cash(currency, x)}</Fact>)}
         </Facts>}
         {hidden("cash", "prices", "spot")}
         {s && (!listed.length ? <p class="quiet">{t("coins_none")}</p> : <ul class="rows">{listed.map((c: any) => <li key={c.coin}><Row to={d.pairs.includes(c.coin) ? "spot/" + c.coin : null}>
-          <span><b>{c.coin}</b><small>{c.price === null ? t("coin_unpriced", { n: amount(c.amount) }) : t("coin_line", { n: amount(c.amount), price: price(c.price), currency: c.currency })}</small>{d.stops[c.coin] && <small>{t("stops_at", { price: price(d.stops[c.coin].price) })}</small>}<Ends of={d.ends[c.coin]} /></span>
+          <span><b>{c.coin}</b><small>{c.price === null ? t("coin_unpriced", { n: amount(c.amount) }) : t("coin_line", { n: amount(c.amount), price: each(c) })}</small>{d.stops[c.coin] && <small>{t("stops_at", { price: price(d.stops[c.coin].price) })}</small>}<Ends of={d.ends[c.coin]} /></span>
           <span>{eur(c.value)}</span></Row></li>)}</ul>)}
         {d.bare.length > 0 && <Notice title={t("stops_bare", { n: d.bare.length })} text={t("stops_bare_text")}><Button onClick={() => go("stops")}>{t("stops_choose")}</Button></Notice>}
         {!d.bare.length && Object.keys(d.stops).length > 0 && <div class="buttons"><Button onClick={() => go("stops")}>{t("stops")}</Button></div>}
@@ -95,11 +99,11 @@ function Shown({ d }: { d: any }) {
       </Section>
       <Section title={t("futures_account")}>
         {f && <Facts>
-          <Fact name={t("futures_cash")}>{dollars(f.cash)}</Fact>
+          <Fact name={t("futures_cash")}>{both(f.cash)}</Fact>
           {(f.margin > 0 || k.positions?.length > 0) && <>
-            <Fact name={t("futures_open")}>{dollars(f.open_result, true)}</Fact>
-            <Fact name={t("futures_margin")}>{dollars(f.margin)}</Fact>
-            <Fact name={t("futures_buffer")} note={t("futures_buffer_note")}>{dollars(f.buffer)}</Fact>
+            <Fact name={t("futures_open")}>{both(f.open_result, true)}</Fact>
+            <Fact name={t("futures_margin")}>{both(f.margin)}</Fact>
+            <Fact name={t("futures_buffer")} note={t("futures_buffer_note")}>{both(f.buffer)}</Fact>
           </>}
         </Facts>}
         {!f && !missing.futures && <p class="quiet">{t("futures_none")}</p>}
@@ -109,8 +113,8 @@ function Shown({ d }: { d: any }) {
         {missing.positions ? <Notice kind="warn" title={t("positions_hidden")} text={problem(new EngineError(missing.positions))} />
           : !k.positions?.length ? <p class="quiet">{t("positions_none")}</p>
           : <ul class="rows">{k.positions.map((p: any) => <li key={p.product}><Row to={p.coin ? "coin/" + p.coin : null}>
-              <span><b>{p.coin ?? p.product}</b> <Side d={p.direction} /><small>{t("position_line", { n: plain(p.contracts, 0), entry: price(p.entry), price: price(p.price) })}</small></span>
-              <span>{dollars(p.result, true)}</span></Row></li>)}</ul>}
+              <span><b>{p.coin ?? p.product}</b> <Side d={p.direction} /><small>{t("position_line", { n: plain(p.contracts, 0), entry: price(p.entry), price: price(p.price) })}</small><At x={[p.entry, p.price]} /></span>
+              <span>{both(p.result, true)}</span></Row></li>)}</ul>}
       </Section>
       <Section title={t("account_trades")}>
         <p>{t("account_trades_text", { n: d.from_coinbase })}</p>

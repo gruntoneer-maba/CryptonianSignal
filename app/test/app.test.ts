@@ -4,7 +4,7 @@ import { BackupError, fromBase64, seal, toBase64, unseal } from "../src/backup";
 import { struggling } from "../src/board/pace";
 import { lean, place } from "../src/board/core";
 import { averages, spread, ticks } from "../src/charts";
-import { eur, percent, plain, price, typed } from "../src/format";
+import { bare, compact, dollars, eur, euroPrice, inText, money, percent, plain, price, setRate, toUsd, typed, unit, upTo } from "../src/format";
 import { code, problem, reason, setLanguage, t, type Key } from "../src/i18n";
 import { en } from "../src/i18n/en";
 import { MANUAL, SECTIONS } from "../src/i18n/manual";
@@ -139,8 +139,7 @@ describe("numbers", () => {
     expect([eur(null), percent(undefined), price(NaN), plain(null)]).toEqual(["–", "–", "–", "–"]);
     expect(percent(-0.0001, 1)).toBe("0.0%");
     expect(percent(-0.0001, 1, true)).toBe("0.0%");
-    expect(price(0.0000123456)).toBe("0.000012346");
-    expect(price(48589.94)).toBe("48,589.9");
+    expect(price(0.0000123456)).toBe("$0.000012346");
   });
 });
 
@@ -193,5 +192,28 @@ describe("reasons", () => {
       setLanguage("ro", "ro");
       expect(reason(line), line).not.toBe(english);
     }
+  });
+});
+
+describe("euros", () => {
+  afterEach(() => { setRate(null); setLanguage("en", "en"); });
+
+  it("replace dollars as soon as there is a rate, and are never guessed without one", () => {
+    expect([price(48589.94), compact(250_000), money(-12.5), dollars(100), unit()]).toEqual(["$48,590", "$250K", "-$12.50", "", "in dollars"]);
+    setRate(1.25);
+    expect([price(48589.94), price(0.0637), compact(250_000), money(-12.5), money(5000), upTo(99.9), dollars(0.0637), dollars(48589.94), unit()]).toEqual(["€38,872", "€0.05096", "€200K", "-€10.00", "€4,000", "€79", "$0.06370", "$48,589.94", "in euros"]);
+    expect([price(125, 2), toUsd(80), bare(125), euroPrice(100)]).toEqual(["€62.50", 100, "100.00", "€100.00"]);
+    expect([price(null), money(null), upTo(undefined), dollars(null)]).toEqual(["–", "–", "–", ""]);
+  });
+
+  it("stand in the help and in the reasons, in both languages", () => {
+    expect(inText("about {usd:250000} a day")).toBe("about $250,000 a day");
+    setRate(1.17);
+    expect(inText("about {usd:250000} a day")).toBe("about €214,000 a day");
+    for (const l of ["en", "ro"] as const) for (const [, text] of MANUAL[l]) expect(inText(text)).not.toMatch(/\{|\$|\d de dolari/);
+    setRate(2);
+    expect(reason("close 60000 is above the 20-candle range edge 59000.5, on 2.7 times the usual volume")).toBe("Close €30,000 is above the 20-candle range edge €29,500, on 2.7 times the usual volume.");
+    setLanguage("ro", "ro");
+    expect(reason("close crossed the 50-candle average at 61282")).toBe("Închiderea a trecut de media pe 50 lumânări, la 30.641\u00a0€.");
   });
 });

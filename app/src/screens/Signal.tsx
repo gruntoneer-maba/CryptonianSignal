@@ -3,6 +3,7 @@ import { eur, moment, NONE, percent, plain, price, times } from "../format";
 import { code, reason, t, type Key } from "../i18n";
 import { useMe } from "../me";
 import { Button, Chip, Fact, Facts, go, Loaded, Notice, Section, useView } from "../ui";
+import { At } from "./Price";
 import { mainAccount } from "./Today";
 
 export function Signal({ id }: { id: string }) {
@@ -26,16 +27,16 @@ export function Signal({ id }: { id: string }) {
         {s.expired && <Notice kind="warn" title={t("expired")} />}
         {s.paused && <Notice kind="warn" title={t("strategy_paused")} />}
         {enter && mine?.blocked && <Notice kind="bad" title={t("block_title")} text={code("block_", mine.blocked)} />}
-        <Candles candles={s.candles} levels={levels} format={price} label={t("price_chart")} />
+        <Candles candles={s.candles} levels={levels} />
         <Section title={t("why")}><p>{reason(s.reason)}</p></Section>
         {enter && <Section title={t("against")}><p>{reason(s.against)}</p></Section>}
         <Facts>
           <Fact name={t("contract")}>{s.contract}</Fact>
           <Fact name={t("time")}>{moment(s.time)}</Fact>
           {enter && <>
-            <Fact name={t("zone")}>{price(s.zone[0])} – {price(s.zone[1])}</Fact>
-            <Fact name={t("stop")}>{price(s.stop)}</Fact>
-            <Fact name={t("target")}>{s.target ? price(s.target) : t("no_target")}</Fact>
+            <Fact name={t("zone")}>{price(s.zone[0])} – {price(s.zone[1])}<At x={s.zone} /></Fact>
+            <Fact name={t("stop")}>{price(s.stop)}<At x={[s.stop]} /></Fact>
+            <Fact name={t("target")}>{s.target ? <>{price(s.target)}<At x={[s.target]} /></> : t("no_target")}</Fact>
           </>}
           <Fact name={t("valid_until", { time: "" }).trim()}>{moment(s.expires)}</Fact>
         </Facts>
@@ -74,7 +75,7 @@ export function Plan({ p }: { p: any }) {
         <Fact name={t("notional")}>{eur(p.notional_eur)}</Fact>
         <Fact name={t("leverage")}>{times(p.leverage)}</Fact>
         <Fact name={t("margin")}>{eur(p.margin_eur)}</Fact>
-        <Fact name={t("liquidation")}>{p.liquidation ? price(p.liquidation) : t("no_liquidation")}</Fact>
+        <Fact name={t("liquidation")}>{p.liquidation ? <>{price(p.liquidation)}<At x={[p.liquidation]} /></> : t("no_liquidation")}</Fact>
         {p.liquidation && <Fact name={t("stop_to_liquidation")}>{percent(p.stop_to_liquidation)}</Fact>}
         <Fact name={t("reward")}>{p.reward_to_risk === null ? t("no_target") : plain(p.reward_to_risk)}</Fact>
         <Fact name={t("fees")}>{eur(p.fees_eur)}</Fact>

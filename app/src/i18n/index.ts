@@ -1,3 +1,4 @@
+import { price } from "../format";
 import { en, type Key } from "./en";
 import { ro } from "./ro";
 
@@ -51,7 +52,12 @@ const REASONS: [RegExp, (...m: string[]) => string][] = [
   [/^the first move out of a narrow range is often false, and the direction is a guess$/, () => "prima ieșire dintr-un interval îngust este adesea falsă, iar direcția este o presupunere"],
 ];
 
-export function reason(text: string): string {
+/** The prices that a strategy names are dollars, like everything it reads. */
+const PRICES = /(\bclose |range edge |average at |stop at )(\d[\d.]*(?:e[+-]?\d+)?)/g;
+const GAP = "\ue000";       // stands for the space before a currency sign while the sentence is translated
+
+export function reason(dollars: string): string {
+  const text = dollars.replace(PRICES, (_, words, n) => words + price(Number(n)).replace(/\s/g, GAP));
   if (current === "ro") {
     for (const [pattern, say] of REASONS) {
       const m = pattern.exec(text);
@@ -61,4 +67,4 @@ export function reason(text: string): string {
   return sentence(text);
 }
 
-const sentence = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) + (s.endsWith(".") ? "" : ".") : s);
+const sentence = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) + (s.endsWith(".") ? "" : ".") : s).replaceAll(GAP, "\u00a0");

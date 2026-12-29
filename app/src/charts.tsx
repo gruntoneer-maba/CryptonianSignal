@@ -1,6 +1,6 @@
 /** Charts drawn by hand in SVG. Green and red differ in brightness too, so candles can be read without seeing colour. */
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
-import { clock, day, moment } from "./format";
+import { bare, clock, day, inEuro, moment, toEuro, toUsd } from "./format";
 import { t } from "./i18n";
 
 type Point = [number, number];
@@ -52,8 +52,9 @@ function TimeAxis({ from, to, x, height }: { from: number; to: number; x: (ts: n
   return <g class="axis">{at.map((ts) => <text key={ts} x={x(ts)} y={height - 6} text-anchor="middle">{timeLabel(ts, to - from)}</text>)}</g>;
 }
 
-export function Candles({ candles, levels = [], format, label }: { candles: number[][]; levels?: Level[]; format: (x: number) => string; label: string }) {
-  const { ref, width } = useWidth(), height = 260;
+/** Dollar prices, drawn in euros at today's rate. */
+export function Candles({ candles, levels = [] }: { candles: number[][]; levels?: Level[] }) {
+  const { ref, width } = useWidth(), height = 260, label = t(inEuro() ? "price_chart" : "price_chart_usd"), format = bare;
   const [at, setAt] = useState<number | null>(null);
   const bars = candles.slice(-Math.floor((width - RIGHT) / 6));
   if (bars.length < 2) return <p class="quiet">{t("regime_unknown")}</p>;
@@ -74,7 +75,7 @@ export function Candles({ candles, levels = [], format, label }: { candles: numb
   return (
     <div class="chart" ref={ref}>
       <svg width={width} height={height} role="img" aria-label={label} onPointerDown={point} onPointerMove={point} onPointerLeave={() => setAt(null)}>
-        {ticks(low, high).map((p) => <g key={p} class="axis"><line x1="0" x2={plot} y1={y(p)} y2={y(p)} />{!seen.length && <text x={plot + 6} y={y(p) + 4}>{format(p)}</text>}</g>)}
+        {ticks(toEuro(low), toEuro(high)).map(toUsd).map((p) => <g key={p} class="axis"><line x1="0" x2={plot} y1={y(p)} y2={y(p)} />{!seen.length && <text x={plot + 6} y={y(p) + 4}>{format(p)}</text>}</g>)}
         {seen.map((l) => l.band && <rect key={"b" + l.name} class="band" x="0" width={plot} y={y(l.band[1])} height={Math.max(2, y(l.band[0]) - y(l.band[1]))} style={{ fill: l.colour }} />)}
         {bars.map((b, i) => {
           const [ts, o, h, lo, c] = b as [number, number, number, number, number], mid = i * w + w / 2, up = c >= o, t1 = y(Math.max(o, c));
