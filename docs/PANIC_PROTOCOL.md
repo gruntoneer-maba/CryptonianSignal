@@ -25,6 +25,9 @@ Details written down before any crash was counted:
 - The highest price of a crash is fixed at the crash hour. The lowest price of a crash is the lowest one since that highest price. Inside
   the hour of the highest price, minute candles decide which came first.
 - An hour without any trade is a halt, not calm. The last 6 hours must all have trades.
+- Added on 29 December 2026, after the first count and before any profit was looked at: where the first hour of a week or month has no
+  trades, Coinbase sometimes answers with the candle of that whole week or month. Such an hour holds more trading than its day, and is
+  left out. The first count had included them.
 - Each crash gives at most one signal, at the first hour that fits step 3. If step 4 or the 5 days forbid it, that crash is over.
 - Random purchases (line 13) have no stop. They are held as long as the trade they are compared with really lasted.
 - The averages of lines 12 and 13 are taken per crash week, like line 2.
