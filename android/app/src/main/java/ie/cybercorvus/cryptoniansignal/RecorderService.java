@@ -151,7 +151,7 @@ public class RecorderService extends Service {
                 title, text, route).setStyle(new Notification.BigTextStyle().bigText(text)).setShowWhen(true).setAutoCancel(true).build());
     }
 
-    /** A spike, or a reason to sell a coin the owner bought. It opens its own screen, and has a sound of its own in Android's settings. */
+    /** A spike, unusual volume, or a reason to sell a coin the owner bought. It opens its own screen, and has a sound of its own in Android's settings. */
     static void spike(Context c, String key, String title, String text, boolean quiet, String route) {
         c.getSystemService(NotificationManager.class).notify(key, ALERT, build(c, quiet ? "alerts_quiet" : "spikes",
                 quiet ? R.string.channel_alerts_quiet : R.string.channel_spikes, quiet ? NotificationManager.IMPORTANCE_LOW : NotificationManager.IMPORTANCE_HIGH,

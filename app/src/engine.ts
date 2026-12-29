@@ -35,6 +35,7 @@ interface Native {
   connectAccount(o: { text: string }): Promise<{ code: string }>;
   refreshAccount(): Promise<{ code: string }>;
   checkCoin(o: { coin: string }): Promise<{ code: string }>;
+  readVolumes(): Promise<{ code: string }>;
   disconnectAccount(): Promise<void>;
   saveRecording(): Promise<{ saved: boolean }>;
   saveFile(o: { name: string; data: string }): Promise<{ saved: boolean }>;
