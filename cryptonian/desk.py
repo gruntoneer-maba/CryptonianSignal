@@ -30,7 +30,9 @@ _R = RiskLimits()
 RISK_DEFAULTS: Dict[str, Optional[float]] = {
     "equity_eur": None, "risk_per_trade": _R.risk_per_trade, "max_leverage": _R.max_leverage,
     "daily_loss": _R.daily_loss, "weekly_loss": _R.weekly_loss, "max_drawdown": _R.max_drawdown,
-    "spot_budget_usd": None}                 # the most that may be in spot coins at once
+    "spot_budget_usd": None,                 # the most that may be in spot coins at once, as it was typed before the app counted in euros
+    "spot_budget_eur": None}                 # and as it is typed now. The newer one counts, and settings() gives both.
+BUDGETS = ("spot_budget_usd", "spot_budget_eur")
 CAPS = {k: RiskLimits._CAPS[k] for k in RISK_DEFAULTS if k in RiskLimits._CAPS}
 PLAIN_DEFAULTS: Dict[str, Any] = {
     "coins": ["BTC", "ETH"],                 # shown first and used for alerts
@@ -78,12 +80,20 @@ class Desk(Store):
             out["strategies_off"] = wait["value"]
         elif wait:
             out["pending"]["strategies_off"] = wait
+        fx = self.get("eurusd")
+        if out["spot_budget_eur"] is not None:
+            out["spot_budget_usd"] = out["spot_budget_eur"] * fx["rate"] if fx else None
+        elif fx and out["spot_budget_usd"] is not None:
+            out["spot_budget_eur"] = out["spot_budget_usd"] / fx["rate"]
         return out
 
     def _apply(self, key: str, value: Any) -> None:
         self.put("set." + key, value)
         with self.db:
             self.db.execute("DELETE FROM kv WHERE key=?", ("wait." + key,))
+            if key in BUDGETS:               # one budget, whichever currency it was typed in
+                other = BUDGETS[1 - BUDGETS.index(key)]
+                self.db.execute("DELETE FROM kv WHERE key IN (?,?)", ("set." + other, "wait." + other))
 
     def change(self, key: str, value: Any, now: int) -> None:
         current = self.settings(now)
@@ -92,6 +102,8 @@ class Desk(Store):
                 raise Refused("NOT_A_NUMBER")
             if key in CAPS and value > CAPS[key] + 1e-12:
                 raise Refused("ABOVE_HARD_CAP")
+            if key == "spot_budget_eur" and current[key] is None and current["spot_budget_usd"] is not None:
+                raise Refused("NO_EXCHANGE_RATE")            # unknown whether the new budget is larger
             looser = current[key] is not None and value > current[key]
         elif key == "strategies_off":
             value = sorted(set(value))

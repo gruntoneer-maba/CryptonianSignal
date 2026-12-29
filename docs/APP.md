@@ -35,6 +35,18 @@ or a probability. A stamp at the top says "Paper only", or "Simulation" when the
 off screen, when the phone asks for less motion, with the switch in Settings, or by itself on a phone that draws fewer
 than 25 pictures a second.
 
+## Euros
+
+Coinbase quotes these markets in dollars, and the engine, the recording and the journal keep dollars. Only what the owner reads is in euros:
+
+- **The rate** is Coinbase's own bitcoin price in dollars divided by the one in euros (`watch.update_eurusd`), renewed every six hours. Settings
+  shows it with its time. After a day without a new one every screen says so. Without any rate the app shows dollars, marked as such, and never guesses.
+- **On the screens** `format.ts` turns dollars into euros. Prices to look up or type at Coinbase keep the dollar figure in small print, and a
+  price field can be switched between the two currencies. A typed number is stored exactly as typed in dollars, or converted once.
+- **In alerts and emails** `euro.py` does the same, with the dollar price in brackets.
+- **The spot budget** is kept in euros since it is typed in euros, so it doesn't drift with the rate. One typed in dollars earlier goes on until it is replaced.
+- Percentages, signals and stop alerts follow the dollar price. Charts use today's rate for older prices, a closed trade that of its last day.
+
 ## Signals, risk and the two markets
 
 The Signals page has a tab for futures and one for spot. A future can be long or short with borrowed money. A coin can only be bought

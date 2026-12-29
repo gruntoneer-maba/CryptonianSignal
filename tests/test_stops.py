@@ -111,7 +111,7 @@ def test_the_round_after_recording_tells_and_offers(world, filled):  # noqa: F81
     fake.now = NOW + 600
     told = watch.look(Store(filled.paths[0]), desk, source, WORDS, clock=lambda: NOW + 600)["alerts"]
     mine = {a["title"]: a for a in told}
-    assert "Price 89, your stop 90" in mine["SOL has reached your stop"]["body"] and mine["SOL has reached your stop"]["route"] == "stops"
+    assert "Price €71.2 ($89), your stop €72 ($90)." in mine["SOL has reached your stop"]["body"] and mine["SOL has reached your stop"]["route"] == "stops"
     assert "PEPE" in mine["No stop alert for these coins"]["body"] and "SOL" not in mine["No stop alert for these coins"]["body"]
     again = watch.look(Store(filled.paths[0]), desk, source, WORDS, clock=lambda: NOW + 1200)["alerts"]
     assert not [a for a in again if a["route"] == "stops"]
@@ -128,7 +128,7 @@ def test_the_live_watch_tells_within_seconds_and_only_once(filled):  # noqa: F81
     w.restart()
     w.tick(93)
     (_, title, body, _, route), = w.out.alerts
-    assert title == "PEPE has reached your stop" and "Price 94.9, your stop 95" in body and route == "stops"
+    assert title == "PEPE has reached your stop" and "Price €75.92 ($94.9), your stop €76 ($95)." in body and route == "stops"
     assert stops.check(w.desk, w.source, int(w.now) + 60, lambda: False) == []
 
 

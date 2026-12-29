@@ -28,7 +28,7 @@ from .live import Live, entry_zone, history, plan, typical_hold
 from .metrics import daily_returns, drawdown, sharpe
 from .regime import MEMORY, latest
 from .risk import assumed_gap, loss_per_contract
-from .scene import PAPER_USD, REAL, STALE, Scene, made_up, real
+from .scene import DEMO_EURUSD, PAPER_USD, REAL, STALE, Scene, made_up, real
 from .sessions import in_weekly_closure
 from .store import Store
 from .spikes import EXITS, RISES, RULES, after_costs, break_even, first_stop
@@ -623,7 +623,7 @@ def ideas(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str
 # Settings -----------------------------------------------------------------------------------------
 def settings(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
     fx = desk.get("eurusd")
-    return {"values": desk.settings(s.clock), "caps": d.CAPS, "coins": list(CONTRACTS), "eurusd": fx, "delay": d.LOOSEN_DELAY,
+    return {"values": desk.settings(s.clock), "caps": d.CAPS, "coins": list(CONTRACTS), "eurusd": fx, "made_up_eurusd": DEMO_EURUSD, "delay": d.LOOSEN_DELAY,
             "email_problem": desk.get("email_problem")}
 
 

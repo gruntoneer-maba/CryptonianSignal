@@ -1,12 +1,14 @@
 import { useState } from "preact/hooks";
 import { ask } from "../engine";
-import { eur, moment, plain, price, typed } from "../format";
+import { amount, eur, moment, money as amountOf, plain, price, typed } from "../format";
 import { code, t, type Key } from "../i18n";
 import { useMe } from "../me";
+import { At, MoneyField, useDollars } from "./Price";
 import { attempt, back, Button, changed, Chip, Choice, Confirm, Fact, Facts, Field, go, Loaded, Notice, Select, Sheet, Side, useView } from "../ui";
 
 const MOODS = ["none", "calm", "fomo", "unsure", "revenge", "bored"];
 const moods = () => MOODS.map((m) => [m, t(("mood_" + m) as Key)] as [string, string]);
+const given = (x: string | null) => typed(x ?? "");
 const mood = (m: string) => (m === "none" ? null : m);
 
 export function Journal() {
@@ -35,7 +37,7 @@ export function Entry({ id }: { id: string }) {
     <Loaded of={view}>{(d) => {
       const e = d.rows.find((x: any, i: number) => String(x.id ?? i) === id);
       if (!e) return <p>{t("journal_empty")}</p>;
-      const taken = e.kind === "taken", running = taken && !e.closed, spot = e.market === "spot";
+      const taken = e.kind === "taken", running = taken && !e.closed, spot = e.market === "spot", rate = e.closed ? e.eurusd : undefined;      // what a trade brought does not change with the rate afterwards
       return <>
         <div class="chips">{spot ? <Chip>{t("spot")}</Chip> : <Side d={e.direction} />}<Chip>{t(taken ? e.money : "skipped")}</Chip>{e.coinbase && <Chip>{t("from_coinbase")}</Chip>}{(e.flags ?? []).map((f: string) => <Chip key={f} kind="warn">{code("flag_", f)}</Chip>)}</div>
         <Facts>
@@ -43,11 +45,11 @@ export function Entry({ id }: { id: string }) {
           {e.signal && <Fact name={t("signal")}>{code("name_", String(e.signal).split(":")[0]!)}</Fact>}
           {taken && <>
             {e.closed && <Fact name={t("result")} strong>{eur(e.result_eur, true)}</Fact>}
-            {spot ? <Fact name={t("bought_for")}>{"$" + plain(e.contracts * e.entry)}<small>{price(e.contracts)} {e.coin}</small></Fact> : <Fact name={t("contracts")}>{plain(e.contracts, 0)}</Fact>}
+            {spot ? <Fact name={t("bought_for")}>{amountOf(e.contracts * e.entry, 2, false, rate)}<small>{amount(e.contracts)} {e.coin}</small></Fact> : <Fact name={t("contracts")}>{plain(e.contracts, 0)}</Fact>}
             {spot && <Fact name={t("spike_exit")}>{code("rule_", e.exit_rule)}</Fact>}
-            <Fact name={t("entry")}>{price(e.entry)}</Fact>
-            <Fact name={t("stop")} note={running && e.stop === null ? t("stop_missing") : undefined}>{e.stop === null ? t("not_set") : price(e.stop)}</Fact>
-            {e.closed && <><Fact name={t("exit")}>{price(e.exit)}</Fact><Fact name={t("fees_usd")}>{plain(e.fees)}</Fact>{!spot && <Fact name={t("funding_usd")} note={e.funding_source ? t(e.funding_source === "recorded" ? "funding_estimated" : "funding_unknown") : undefined}>{plain(e.funding)}</Fact>}</>}
+            <Fact name={t("entry")}>{price(e.entry, rate)}<At x={[e.entry]} /></Fact>
+            <Fact name={t("stop")} note={running && e.stop === null ? t("stop_missing") : undefined}>{e.stop === null ? t("not_set") : <>{price(e.stop, rate)}<At x={[e.stop]} /></>}</Fact>
+            {e.closed && <><Fact name={t("exit")}>{price(e.exit, rate)}<At x={[e.exit]} /></Fact><Fact name={t("fees_both")}>{amountOf(e.fees, 2, false, rate)}</Fact>{!spot && <Fact name={t("funding_paid")} note={e.funding_source ? t(e.funding_source === "recorded" ? "funding_estimated" : "funding_unknown") : undefined}>{amountOf(e.funding, 2, false, rate)}</Fact>}</>}
             <Fact name={t("opened_at", { time: "" }).trim()}>{moment(e.opened)}</Fact>
             {e.closed && <Fact name={t("closed_at", { time: "" }).trim()}>{moment(e.closed)}</Fact>}
           </>}
@@ -73,16 +75,16 @@ export function Entry({ id }: { id: string }) {
 
 type Done = { e: any; onDone: () => void; onCancel: () => void };
 function CloseTrade({ e, onDone, onCancel }: Done) {
-  const [exit, setExit] = useState(""), [fees, setFees] = useState(""), [funding, setFunding] = useState("0"), [feel, setFeel] = useState(e.emotion ?? "none"), [broke, setBroke] = useState(e.broke ?? "");
+  const usual = e.market === "spot" ? "eur" : "usd", exit = useDollars(null, usual), fees = useDollars(null, usual), funding = useDollars(0, usual), [feel, setFeel] = useState(e.emotion ?? "none"), [broke, setBroke] = useState(e.broke ?? "");
   const save = async () => {
-    if (await attempt(() => ask("journal_close", { id: e.id, exit: typed(exit), fees: typed(fees), funding: typed(funding), emotion: mood(feel), broke: broke.trim() || null }), "saved")) onDone();
+    if (await attempt(() => ask("journal_close", { id: e.id, exit: exit.usd, fees: fees.usd, funding: funding.usd, emotion: mood(feel), broke: broke.trim() || null }), "saved")) onDone();
   };
   return (
     <Sheet title={t("close_trade")} onClose={onCancel}>
       <div class="form">
-        <Field label={t("exit")} inputMode="decimal" value={exit} onInput={setExit} />
-        <Field label={t("fees_usd")} inputMode="decimal" value={fees} onInput={setFees} />
-        {e.market !== "spot" && <Field label={t("funding_usd")} note={t("funding_usd_help")} value={funding} onInput={setFunding} />}
+        <MoneyField label={t("exit")} of={exit} />
+        <MoneyField label={t("fees_both")} of={fees} />
+        {e.market !== "spot" && <MoneyField minus label={t("funding_paid")} note={t("funding_help")} of={funding} />}
         <Select label={t("emotion")} value={feel} onChange={setFeel} options={moods()} />
         <Field label={t("broke")} value={broke} onInput={setBroke} maxLength={200} />
         <div class="buttons"><Button kind="main" onClick={save}>{t("save")}</Button><Button onClick={onCancel}>{t("cancel")}</Button></div>
@@ -92,12 +94,12 @@ function CloseTrade({ e, onDone, onCancel }: Done) {
 }
 
 function MoveStop({ e, onDone, onCancel }: Done) {
-  const [stop, setStop] = useState(""), value = typed(stop), wider = value !== null && e.stop !== null && (value - e.stop) * e.direction < 0;
+  const stop = useDollars(null, e.market === "spot" ? "eur" : "usd"), value = stop.usd, wider = value !== null && e.stop !== null && (value - e.stop) * e.direction < 0;
   const save = async () => { if (await attempt(() => ask("journal_stop", { id: e.id, stop: value }), "saved")) onDone(); };
   return (
     <Sheet title={t(e.stop === null ? "set_stop" : "move_stop")} onClose={onCancel}>
       <div class="form">
-        <Field label={t("stop_price")} inputMode="decimal" value={stop} onInput={setStop} note={e.stop === null ? t("set_stop_note") : `${t("stop")}: ${price(e.stop)}`} />
+        <MoneyField label={t("stop_price")} of={stop} note={e.stop === null ? t("set_stop_note") : `${t("stop")}: ${price(e.stop)}`} />
         {wider && <Notice kind="bad" title={t("widen_warning")} />}
         <div class="buttons"><Button kind={wider ? "danger" : "main"} disabled={value === null} onClick={save}>{t(wider ? "widen_anyway" : "save")}</Button><Button onClick={onCancel}>{t("cancel")}</Button></div>
       </div>
@@ -127,11 +129,11 @@ export function Trade({ from }: { from: URLSearchParams }) {
   const signal = from.get("signal");
   const [kind, setKind] = useState<"taken" | "skipped">(from.get("kind") === "skipped" ? "skipped" : "taken"), [money, setMoney] = useState<"paper" | "real">("paper");
   const [coin, setCoin] = useState(from.get("coin") ?? values.coins[0] ?? "BTC"), [side, setSide] = useState<"1" | "-1">(from.get("direction") === "-1" ? "-1" : "1");
-  const [n, setN] = useState(from.get("contracts") ?? ""), [entry, setEntry] = useState(from.get("entry") ?? ""), [stop, setStop] = useState(from.get("stop") ?? "");
+  const [n, setN] = useState(from.get("contracts") ?? ""), entry = useDollars(given(from.get("entry")), "usd"), stop = useDollars(given(from.get("stop")), "usd");
   const [feel, setFeel] = useState("none"), [note, setNote] = useState(""), [broke, setBroke] = useState("");
   const save = async () => {
     const base = { kind, signal, coin, direction: Number(side), emotion: mood(feel), note: note.trim() || null, broke: broke.trim() || null };
-    const entryOf = kind === "skipped" ? base : { ...base, money, contracts: typed(n), entry: typed(entry), stop: typed(stop) };
+    const entryOf = kind === "skipped" ? base : { ...base, money, contracts: typed(n), entry: entry.usd, stop: stop.usd };
     if (await attempt(() => ask("journal_add", { entry: entryOf }), "saved")) { location.replace("#/journal"); changed(); }
   };
   return (
@@ -145,8 +147,8 @@ export function Trade({ from }: { from: URLSearchParams }) {
       {kind === "taken" && <>
         <Field label={t("contracts")} inputMode="numeric" value={n} onInput={setN} />
         <div class="pair">
-          <Field label={t("entry")} inputMode="decimal" value={entry} onInput={setEntry} />
-          <Field label={t("stop_price")} inputMode="decimal" value={stop} onInput={setStop} />
+          <MoneyField label={t("entry")} of={entry} />
+          <MoneyField label={t("stop_price")} of={stop} />
         </div>
       </>}
       <Select label={t("emotion")} value={feel} onChange={setFeel} options={moods()} />

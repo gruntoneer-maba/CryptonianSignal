@@ -1,7 +1,7 @@
 /** The panels of the first screen. Every figure in them comes from the engine. */
 import type { ComponentChildren } from "preact";
 import { averages, useWidth } from "../charts";
-import { percent, price } from "../format";
+import { bare, inEuro, percent, price } from "../format";
 import { code, t } from "../i18n";
 import { Opens } from "../opens";
 
@@ -49,14 +49,14 @@ export function Mini({ coin, candles, row, call }: { coin: string; candles: numb
       <header><h2><i class="dotbadge" style={badge(coin)} />{coin}<small>-PERP</small></h2>{call && <span class={"side " + (call.direction > 0 ? "long" : call.direction < 0 ? "short" : "")}>{call.action === "EXIT" ? t("exit_short") : t(call.direction > 0 ? "long" : "short")}</span>}</header>
       <p class="quote"><b>{price(row?.price ?? null)}</b> <Change x={row?.change ?? null} /></p>
       <div ref={ref}>{bars.length < 2 ? <p class="quiet">{t("regime_unknown")}</p> : (
-        <svg width={width} height={height} role="img" aria-label={label + ", " + t("price_chart")}>
+        <svg width={width} height={height} role="img" aria-label={label + ", " + t(inEuro() ? "price_chart" : "price_chart_usd")}>
           {bars.map((b, i) => { const rise = b[4]! >= b[1]!, top = y(Math.max(b[1]!, b[4]!)), v = ((b[5] ?? 0) / most) * 22; return (
             <g key={b[0]} class={"candle " + (rise ? "up" : "down")}><line x1={x(i)} x2={x(i)} y1={y(b[2]!)} y2={y(b[3]!)} /><rect x={x(i) - 1.5} width="3" y={top} height={Math.max(1, y(Math.min(b[1]!, b[4]!)) - top)} />
               <rect class="volume" x={x(i) - 1.5} width="3" y={base - v} height={v} /></g>); })}
           <polyline class="line slow" points={line(30)} /><polyline class="line fast" points={line(10)} />
           {entry !== null && <><line class="reference" x1="0" x2={width - right} y1={y(entry)} y2={y(entry)} /><text x="2" y={y(entry) - 4}>{t("entry")}</text></>}
-          <text x={width - right + 4} y="14">{price(high)}</text><text x={width - right + 4} y={floor}>{price(low)}</text>
-          <g class={"last " + (up ? "up" : "down")}><rect x={width - right + 1} width={right - 1} y={Math.min(floor - 24, Math.max(18, y(last) - 8))} height="16" rx="2" /><text x={width - right + 4} y={Math.min(floor - 24, Math.max(18, y(last) - 8)) + 12}>{price(last)}</text></g>
+          <text x={width - right + 4} y="14">{bare(high)}</text><text x={width - right + 4} y={floor}>{bare(low)}</text>
+          <g class={"last " + (up ? "up" : "down")}><rect x={width - right + 1} width={right - 1} y={Math.min(floor - 24, Math.max(18, y(last) - 8))} height="16" rx="2" /><text x={width - right + 4} y={Math.min(floor - 24, Math.max(18, y(last) - 8)) + 12}>{bare(last)}</text></g>
         </svg>)}</div>
       <footer>{code("regime_", row?.regime ?? "unknown")}</footer>
     </a>

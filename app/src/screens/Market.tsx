@@ -1,5 +1,5 @@
 import { Candles, Lines } from "../charts";
-import { compact, moment, percent, plain, price } from "../format";
+import { compact, dollars, moment, percent, plain, price } from "../format";
 import { code, t } from "../i18n";
 import { badge, Change } from "../board/parts";
 import { Chip, Fact, Facts, Loaded, Notice, Section, useView } from "../ui";
@@ -39,9 +39,9 @@ export function Coin({ coin }: { coin: string }) {
       const r = d.row;
       return <>
         {d.problems.length > 0 && <Notice kind="bad" title={t("problems")} text={d.problems.map((p: string) => (["STALE_DATA", "NOT_TRADABLE", "CONTRACT_CHANGED"].includes(p) ? code("block_", p) : code("fault_", p, "fault_OTHER"))).join(" ")} />}
-        <Candles candles={d.candles} format={price} label={t("price_chart")} />
+        <Candles candles={d.candles} />
         {r && <Facts>
-          <Fact name={t("price")} strong>{price(r.price)}</Fact>
+          <Fact name={t("price")} strong>{price(r.price)}<small>{dollars(r.price)}</small></Fact>
           <Fact name={t("change_day")}><Change x={r.change} digits={2} /></Fact>
           <Fact name={t("regime_title")}>{code("regime_", r.regime)}</Fact>
           <Fact name={t("funding_hour")} note={t("positive_pays")}>{percent(r.funding, 4, true)}<small>{t("funding_year", { x: percent(yearly(r.funding), 1, true) })}</small></Fact>

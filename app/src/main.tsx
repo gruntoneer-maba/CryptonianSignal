@@ -26,7 +26,7 @@ import { Stops } from "./screens/Stops";
 import { Strategies } from "./screens/Strategies";
 import { Today } from "./screens/Today";
 import { Mark } from "./board/core";
-import { clock } from "./format";
+import { clock, moment, setRate } from "./format";
 import { attempt, back, Button, changed, go, Notice, Toast, useChanged } from "./ui";
 
 const ICONS: Record<string, string> = {
@@ -39,6 +39,7 @@ const Icon = ({ name }: { name: string }) => <svg viewBox="0 0 24 24" aria-hidde
 
 const TABS = ["today", "signals", "market", "journal"], EXTRA = ["calculator", "strategies", "performance", "settings", "help"];
 const UNDER: Record<string, string> = { signal: "signals", coin: "market", spot: "market", spikes: "market", ideas: "market", idea: "market", search: "market", check: "market", trade: "journal", entry: "journal", about: "help", account: "settings", stops: "settings", scorecard: "market" };
+const OLD_RATE = 86_400;     // seconds. It is renewed every six hours, so an older one means that something is wrong.
 const STAYS_REAL = ["spot", "spikes", "ideas", "idea", "search", "check", "stops", "scorecard"];      // also in made-up mode
 const SEARCHED = ["signals", "market", "coin", "spot", "spikes", "ideas", "idea"];   // these have the search button
 
@@ -120,6 +121,8 @@ function App() {
   useChanged(follow);
   if (!me) return error ? <main style={{ paddingTop: "4rem" }}><Notice kind="bad" title={t("crash")} text={error}><Button onClick={load}>{t("retry")}</Button></Notice></main> : null;
   if (!me.values.welcomed) return <Mine.Provider value={me}><Welcome /></Mine.Provider>;
+  const pretend = me.values.demo && !STAYS_REAL.includes(r.name), late = me.eurusd && Date.now() / 1000 - me.eurusd.ts > OLD_RATE;
+  setRate(pretend ? me.made_up_eurusd : me.eurusd?.rate);
   const [title, body] = screen(r), top = TABS.includes(r.name) || r.name === "more" || r.name === "ideas" || (r.name === "spot" && !r.id);
   const here = UNDER[r.name] ?? r.name;
   const side = r.name === "spot" || r.name === "spikes" || r.name === "scorecard" || r.id === "spot" ? "spot" : r.name === "ideas" || r.name === "idea" ? "all" : "futures";
@@ -141,7 +144,7 @@ function App() {
           {SEARCHED.includes(r.name) && <a class="icon" href={"#/search?in=" + side} aria-label={t("search")} style={{ color: "inherit" }}><Icon name="search" /></a>}
           {r.name !== "help" && <a class="icon" href="#/help" aria-label={t("help")} style={{ color: "inherit" }}><Icon name="help" /></a>}
         </header>
-        <main key={r.key + me.values.demo + document.documentElement.lang}><Guard>{body}</Guard></main>
+        <main key={r.key + me.values.demo + document.documentElement.lang}>{!pretend && (late || !me.eurusd) && <Notice title={me.eurusd ? t("euro_late", { time: moment(me.eurusd.ts) }) : t("euro_none")} />}<Guard>{body}</Guard></main>
         <nav class="nav" aria-label={t("main_menu")}>{TABS.map((k) => link(k, ""))}{link("more", "narrow")}{EXTRA.map((k) => link(k, "wide"))}</nav>
         <Toast />
       </div>

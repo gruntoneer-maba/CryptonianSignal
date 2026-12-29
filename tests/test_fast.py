@@ -85,7 +85,7 @@ def test_a_spike_is_told_once_with_its_costs_and_no_advice(world):
     assert world.out.alerts == []
     world.tick(105.0)
     (key, title, body, quiet, route), = world.out.alerts
-    assert title == "PEPE is up 5.0% in 5 minutes" and "$200K traded" in body and "12 times the usual" in body and "must rise another 1.1%" in body and not quiet
+    assert title == "PEPE is up 5.0% in 5 minutes" and "Now €84 ($105). €160K traded" in body and "12 times the usual" in body and "must rise another 1.1%" in body and not quiet
     assert "not a buy signal" in body and "LONG" not in body and "limits" not in body
     s = world.desk.spikes()[0]
     assert route == "spot/PEPE?spike=%d" % s["id"] and s["before"] == 100 and s["rise"] == pytest.approx(0.05) and s["usd"] == pytest.approx(200_000)
@@ -196,7 +196,7 @@ def test_the_alert_names_the_limits_of_the_owner(world):
     world.quietly(6)
     world.traded(900_000)
     world.tick(106)
-    assert "at most $82" in world.out.alerts[0][2]
+    assert "at most €66." in world.out.alerts[0][2]
 
 
 def test_during_a_loss_limit_it_says_so(world):
@@ -436,7 +436,6 @@ def test_no_practice_while_it_is_off(filled):  # noqa: F811
 
 def test_coinbase_times_may_have_nine_digits():
     assert seconds("2026-12-26T21:32:46.767174932Z") == pytest.approx(1798320766.767, abs=0.001) and seconds("2026-12-26T21:32:46Z") == 1798320766
-    assert fast.short_usd(1_234_567) == "$1.2M" and fast.short_usd(999_700) == "$1.0M" and fast.short_usd(52_400) == "$52K"
 
 
 # Why there was no alert ----------------------------------------------------------------------------

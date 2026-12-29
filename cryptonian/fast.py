@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from typing import Any, Callable, ContextManager, Deque, Dict, Iterator, List, Optional, Tuple
 
 from . import desk as d
-from . import spot, stops
+from . import euro, spot, stops
 from .bars import DAY
 from .coinbase import CoinbasePublic, DataError, seconds
 from .desk import Desk
@@ -133,7 +133,7 @@ class Watcher:
         if s and price <= s["price"] and ts >= s["set"]:
             del self.stops[coin]
             if stops.hit(self.desk, coin, price, int(ts)):
-                self.tell(stops.key(coin, s), self.phone.say("stop_title", coin=coin), self.phone.say("stop", price="%.6g" % price, stop="%.6g" % s["price"]), "stops", self.quiet)
+                self.tell(stops.key(coin, s), self.phone.say("stop_title", coin=coin), self.phone.say("stop", price=euro.price(price, euro.rate(self.desk)), stop=euro.price(s["price"], euro.rate(self.desk))), "stops", self.quiet)
         if coin in self.coins:
             self.check_spike(coin, ts, price)
 
@@ -183,8 +183,8 @@ class Watcher:
             return (self.desk.get("spot.costs", {}).get(coin) or {}).get("share")
 
     def words(self, coin: str, s: Dict[str, Any]) -> Tuple[str, str]:
-        say, now = self.phone.say, int(self.clock())
-        body = say("spike", price="%.6g" % s["price"], usd=short_usd(s["usd"]), times="%.0f" % s["times"])
+        say, now, fx = self.phone.say, int(self.clock()), euro.rate(self.desk)
+        body = say("spike", price=euro.price(s["price"], fx), usd=euro.short(s["usd"], fx), times="%.0f" % s["times"])
         if s["cost"] is not None:
             body += say("spike_costs", even="%.1f%%" % (100 * break_even(s["cost"], spot.fee(self.desk)["share"])))
         if (self.desk.get("halt") or {}).get("real"):
@@ -194,7 +194,7 @@ class Watcher:
             return say("spike_title", coin=coin, rise="%.1f%%" % (100 * s["rise"])), (say("spike_ends_at", time=self.phone.time(last["at"])) if last["at"] else say("spike_ends")) + body
         most = spot.most(self.desk, now, "real", s["cost"] or 0.0, self.settings["spike_exit"])
         if most is not None:
-            body += say("spike_most", most=int(most)) if most >= 1 else say("spike_none")
+            body += say("spike_most", most=euro.whole(most, fx)) if most >= (fx or 1.0) else say("spike_none")
         return say("spike_title", coin=coin, rise="%.1f%%" % (100 * s["rise"])), body
 
     # Coins the owner bought ------------------------------------------------------------------------
@@ -207,7 +207,7 @@ class Watcher:
         if reason:
             left = after_costs(price / e["entry"] - 1, (self.desk.get("spot.costs", {}).get(e["coin"]) or {}).get("share") or 0.0, spot.fee(self.desk)["share"])
             self.tell("spot:%d:%s" % (e["id"], reason), self.phone.say("exit_" + reason, coin=e["coin"]),
-                      self.phone.say("exit_body" if e["money"] == "real" else "exit_paper", price="%.6g" % price, entry="%.6g" % e["entry"], left="%+.1f%%" % (100 * left)),
+                      self.phone.say("exit_body" if e["money"] == "real" else "exit_paper", price=euro.price(price, euro.rate(self.desk)), entry=euro.price(e["entry"], euro.rate(self.desk)), left="%+.1f%%" % (100 * left)),
                       "journal", False)                # quiet hours don't hold this back: the owner is in a trade that lasts an hour
 
     def high_before(self, e: Dict[str, Any], ts: float) -> float:
@@ -249,10 +249,6 @@ class Watcher:
             self.stats["paused"] = True
             self.last = None
             self.save()
-
-
-def short_usd(usd: float) -> str:
-    return "$%.1fM" % (usd / 1e6) if usd >= 999_500 else "$%.0fK" % (usd / 1e3)
 
 
 # The connection --------------------------------------------------------------------------------------
