@@ -87,3 +87,8 @@ and 30 signals. If any line fails, breakouts stay information only.
 - The owner must raise the stop twice a day. Missed days change the result.
 - Coins that Coinbase removed completely from its public list would be missing, which flatters the result.
 - The fee comes from secondary sources, because Coinbase's fee page refuses automated reading.
+
+## Repeated on 29 December 2026
+
+Some hourly candles were really those of a whole week or month (see [the panic-selling test](PANIC_PROTOCOL.md)). The test was run again
+without them, with the same rules. It failed again.

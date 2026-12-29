@@ -2,7 +2,7 @@ import urllib.error
 
 import pytest
 
-from cryptonian.bars import HOUR
+from cryptonian.bars import DAY, HOUR
 from cryptonian.coinbase import CoinbasePublic, DataError
 from tests.fakes import FakeCoinbase, product
 
@@ -22,6 +22,26 @@ def test_long_history_is_split_into_allowed_requests_without_gaps_or_repeats():
     fake = FakeCoinbase(now=1_000 * HOUR)
     bars = client(fake).candles("BTC-USD", 0, 1_000 * HOUR)
     assert [b.start for b in bars] == [i * HOUR for i in range(1_000)]
+
+
+MONDAY = 4 * DAY                               # 5 January 1970
+
+
+def test_the_candle_of_a_whole_week_is_not_an_hour():
+    fake = FakeCoinbase(now=30 * DAY)
+    fake.wrong = {MONDAY: 900}
+    starts = [b.start for b in client(fake).candles("XRP-USD", MONDAY - 2 * HOUR, MONDAY + 3 * HOUR)]
+    assert starts == [MONDAY - 2 * HOUR, MONDAY - HOUR, MONDAY + HOUR, MONDAY + 2 * HOUR]
+    fake.day_volume = 0                                         # no trade on that day at all
+    assert MONDAY not in [b.start for b in client(fake).candles("XRP-USD", MONDAY, MONDAY + DAY)]
+
+
+def test_a_busy_first_hour_stays_and_days_are_asked_only_when_needed():
+    fake = FakeCoinbase(now=30 * DAY)
+    client(fake).candles("XRP-USD", 0, 20 * DAY)
+    assert not any("ONE_DAY" in url for url in fake.calls)
+    fake.wrong, fake.day_volume = {MONDAY: 900}, 900 + 23 * 7
+    assert client(fake).candles("XRP-USD", MONDAY, MONDAY + DAY)[0].volume == 900
 
 
 def test_candles_are_split_before_a_range_that_is_not_hour_aligned():

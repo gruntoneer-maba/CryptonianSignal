@@ -13,10 +13,11 @@ import urllib.parse
 import urllib.request
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple, Union
 
-from .bars import HOUR, Bar
+from .bars import DAY, HOUR, Bar
 
 BASE = "https://api.coinbase.com/api/v3/brokerage/market"
 NOTICES = "https://status.exchange.coinbase.com/api/v2/incidents.json"      # Coinbase announces here when it will stop trading a coin
+TIME = "https://api.coinbase.com/api/v3/brokerage/time"
 MAX_CANDLES = 300  # Coinbase refuses 350 or more
 ATTEMPTS = 5
 
@@ -107,7 +108,25 @@ class CoinbasePublic:
             t = stop
             if t < end:
                 self._sleep(0.12)
+        for t in [t for t in found if self._too_large(found, t) and t + DAY <= now]:
+            if self._day_volume(product_id, t) * 1.02 < found[t].volume:
+                del found[t]
         return [found[k] for k in sorted(found)]
+
+    @staticmethod
+    def _too_large(found: Dict[int, Bar], t: int) -> bool:
+        """Where the first hour of a week or month has no trades, Coinbase can answer with the candle of that whole week or month, so
+        with prices from the future. Could this be one? It holds more than the rest of its day."""
+        if t % DAY or (t // DAY + 3) % 7 and time.gmtime(t).tm_mday != 1:
+            return False
+        return found[t].volume > sum(found[k].volume for k in range(t + HOUR, t + DAY, HOUR) if k in found)
+
+    def _day_volume(self, product_id: str, day: int) -> float:
+        reply, _ = self._get("/products/%s/candles" % product_id, granularity="ONE_DAY", start=day, end=day + DAY - 1)
+        try:
+            return sum(float(c["volume"]) for c in reply["candles"] if int(c["start"]) == day)
+        except (KeyError, TypeError, ValueError) as e:
+            raise DataError("unexpected candles for %s: %r" % (product_id, e)) from e
 
     def minutes(self, product_id: str, start: int, end: int) -> List[Bar]:
         """One-minute candles, oldest first. The last one may still be growing."""
@@ -116,6 +135,14 @@ class CoinbasePublic:
             return sorted(Bar(int(c["start"]), *(float(c[k]) for k in ("open", "high", "low", "close", "volume"))) for c in reply["candles"])
         except (KeyError, TypeError, ValueError) as e:
             raise DataError("unexpected candles for %s: %r" % (product_id, e)) from e
+
+    def time(self) -> float:
+        """Coinbase's own clock."""
+        reply, _ = self._get(TIME)
+        try:
+            return int(reply["epochMillis"]) / 1000
+        except (KeyError, TypeError, ValueError) as e:
+            raise DataError("unexpected time: %r" % e) from e
 
     def book(self, product_id: str) -> Tuple[List[Tuple[float, float]], List[Tuple[float, float]]]:
         """The best 50 orders on each side, as (price, size)."""
