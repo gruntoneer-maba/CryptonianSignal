@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS alerts(key TEXT PRIMARY KEY, ts INTEGER, title TEXT, 
 CREATE TABLE IF NOT EXISTS fills(id TEXT PRIMARY KEY, ts INTEGER, fill TEXT) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS spikes(id INTEGER PRIMARY KEY, ts INTEGER, coin TEXT, spike TEXT);
 CREATE TABLE IF NOT EXISTS bursts(id INTEGER PRIMARY KEY, ts INTEGER, coin TEXT, spike TEXT);
+CREATE TABLE IF NOT EXISTS urges(id INTEGER PRIMARY KEY, ts INTEGER, coin TEXT, urge TEXT);
 """
 
 LOOSEN_DELAY = DAY
@@ -208,11 +209,24 @@ class Desk(Store):
         return [dict(json.loads(r["spike"]), id=r["id"], ts=r["ts"], coin=r["coin"])
                 for r in self.db.execute("SELECT * FROM %s WHERE ts>=? ORDER BY ts DESC, id DESC LIMIT ?" % _seen(table), (since, count))]
 
+    # urges: the coins the owner was tempted to buy, see urges.py ------------------------------------
+    def save_urge(self, id: Optional[int], coin: str, ts: int, urge: Dict[str, Any]) -> int:
+        with self.db:
+            return self.db.execute("INSERT OR REPLACE INTO urges(id, ts, coin, urge) VALUES(?,?,?,?)", (id, ts, coin, json.dumps(urge))).lastrowid
+
+    def urges(self) -> List[Dict[str, Any]]:
+        """The newest first."""
+        return [dict(json.loads(r["urge"]), id=r["id"], ts=r["ts"], coin=r["coin"]) for r in self.db.execute("SELECT * FROM urges ORDER BY ts DESC, id DESC")]
+
+    def delete_urge(self, id: int) -> None:
+        with self.db:
+            self.db.execute("DELETE FROM urges WHERE id=?", (id,))
+
     # backup ---------------------------------------------------------------------------------------
     def dump(self) -> Dict[str, Any]:
-        """Settings and journal. Market data, the keys and what Coinbase says about the account stay out."""
+        """Settings, journal and urges. Market data, the keys and what Coinbase says about the account stay out."""
         kv = {r["key"]: json.loads(r["value"]) for r in self.db.execute("SELECT * FROM kv WHERE key LIKE 'set.%' OR key LIKE 'wait.%'")}
-        return {"schema": 1, "kv": kv, "journal": self.entries(), "stops": self.get("stops", {})}
+        return {"schema": 1, "kv": kv, "journal": self.entries(), "stops": self.get("stops", {}), "urges": self.urges()}
 
     def load_dump(self, d: Dict[str, Any], now: int) -> None:
         """Replace settings and journal. Risk limits looser than today's still wait a day."""
@@ -221,7 +235,11 @@ class Desk(Store):
         kv, journal = d["kv"], d["journal"]
         for e in journal:
             _check_entry(e)
-        stops = d.get("stops")               # older backups have none
+        from .urges import check
+        urges = d.get("urges")               # older backups have none, and then the ones on this phone stay
+        for u in urges or ():
+            check(u)
+        stops = d.get("stops")               # nor these
         try:
             for coin, s in (stops or {}).items():
                 for k in ("price", "set", "seen"):
@@ -236,6 +254,10 @@ class Desk(Store):
             self.db.execute("DELETE FROM journal")
             self.db.executemany("INSERT INTO journal(id, entry) VALUES(?,?)",
                                 [(e["id"], json.dumps({k: v for k, v in e.items() if k != "id"})) for e in journal])
+            if urges is not None:
+                self.db.execute("DELETE FROM urges")
+                self.db.executemany("INSERT INTO urges(id, ts, coin, urge) VALUES(?,?,?,?)",
+                                    [(u["id"], u["ts"], u["coin"], json.dumps({k: v for k, v in u.items() if k not in ("id", "ts", "coin")})) for u in urges])
         if stops is not None:
             self.put("stops", stops)
         for k, v in changes:
@@ -244,7 +266,7 @@ class Desk(Store):
 
     def forget_everything(self) -> None:
         with self.db:
-            for t in ("kv", "journal", "signals", "alerts", "fills", "spikes", "bursts"):
+            for t in ("kv", "journal", "signals", "alerts", "fills", "spikes", "bursts", "urges"):
                 self.db.execute("DELETE FROM " + t)
 
 

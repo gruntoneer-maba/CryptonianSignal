@@ -26,6 +26,7 @@ import { SpotCoin, SpotMarket, Spikes } from "./screens/Spot";
 import { Stops } from "./screens/Stops";
 import { Strategies } from "./screens/Strategies";
 import { Today } from "./screens/Today";
+import { Urges } from "./screens/Urges";
 import { Mark } from "./board/core";
 import { clock, moment, setRate } from "./format";
 import { attempt, back, Button, changed, go, Notice, Toast, useChanged } from "./ui";
@@ -39,9 +40,9 @@ const ICONS: Record<string, string> = {
 const Icon = ({ name }: { name: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[name]} stroke-width={name === "more" ? 3 : undefined} /></svg>;
 
 const TABS = ["today", "signals", "market", "journal"], EXTRA = ["calculator", "strategies", "performance", "settings", "help"];
-const UNDER: Record<string, string> = { signal: "signals", coin: "market", spot: "market", spikes: "market", ideas: "market", idea: "market", search: "market", check: "market", bursts: "market", trade: "journal", entry: "journal", about: "help", account: "settings", stops: "settings", scorecard: "market" };
+const UNDER: Record<string, string> = { signal: "signals", coin: "market", spot: "market", spikes: "market", ideas: "market", idea: "market", search: "market", check: "market", bursts: "market", trade: "journal", entry: "journal", urges: "journal", about: "help", account: "settings", stops: "settings", scorecard: "market" };
 const OLD_RATE = 86_400;     // seconds. It is renewed every six hours, so an older one means that something is wrong.
-const STAYS_REAL = ["spot", "spikes", "ideas", "idea", "search", "check", "stops", "scorecard", "bursts"];      // also in made-up mode
+const STAYS_REAL = ["spot", "spikes", "ideas", "idea", "search", "check", "stops", "scorecard", "bursts", "urges"];      // also in made-up mode
 const SEARCHED = ["signals", "market", "coin", "spot", "spikes", "bursts", "ideas", "idea"];   // these have the search button
 
 function route() {
@@ -67,6 +68,7 @@ function screen(r: ReturnType<typeof route>): [title: string, body: ComponentChi
     case "calculator": return [t("calculator"), <Calculator />];
     case "strategies": return [t("strategies"), <Strategies />];
     case "journal": return [t("journal"), <Journal />];
+    case "urges": return [t("urges"), <Urges />];
     case "entry": return [t("journal"), <Entry id={r.id} />];
     case "trade": return [t("add_trade"), <Trade from={r.query} />];
     case "performance": return [t("performance"), <Performance />];

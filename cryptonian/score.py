@@ -35,22 +35,27 @@ def bought_at(s: Dict[str, Any]) -> int:
     return -(-int(s["ts"] + REACT) // MINUTE) * MINUTE
 
 
+def look_up(source: CoinbasePublic, coin: str, buy: int, spans: Dict[str, int], x: Dict[str, Any], now: int) -> None:
+    """Writes the price at `buy` and those after each span into `x`, once they exist. None means that nobody traded."""
+    if "buy" not in x and now >= buy + 10 * MINUTE:
+        bars = source.minutes(coin + "-USD", buy, buy + 9 * MINUTE)
+        x["buy"] = next((b.open for b in bars if b.start >= buy), None)
+    for name, span in spans.items():
+        if x.get("buy") and name not in x and now >= buy + span + 2 * MINUTE:
+            end = buy + span
+            bars = [b for b in source.minutes(coin + "-USD", max(buy, end - LATEST), end) if b.start + MINUTE <= end]
+            x[name] = bars[-1].close if bars else None
+
+
 def update(desk: Desk, source: CoinbasePublic, now: int, deadline: Callable[[], bool]) -> None:
     """Called after each round of recording. Each price is asked for once it exists, and then kept."""
     failures = 0
     for table, s in [(table, s) for table in ("spikes", "bursts") for s in desk.spikes(max(FROM, now - DAY - GIVE_UP - HOUR), 500, table)]:
         if left_out(s):
             continue
-        x, buy, before = dict(s.get("score") or {}), bought_at(s), s.get("score")
+        x, before = dict(s.get("score") or {}), s.get("score")
         try:
-            if "buy" not in x and now >= buy + 10 * MINUTE:
-                bars = source.minutes(s["coin"] + "-USD", buy, buy + 9 * MINUTE)
-                x["buy"] = next((b.open for b in bars if b.start >= buy), None)      # None: nobody traded for ten minutes
-            for name, span in SPANS.items():
-                if x.get("buy") and name not in x and now >= buy + span + 2 * MINUTE:
-                    end = buy + span
-                    bars = [b for b in source.minutes(s["coin"] + "-USD", max(buy, end - LATEST), end) if b.start + MINUTE <= end]
-                    x[name] = bars[-1].close if bars else None
+            look_up(source, s["coin"], bought_at(s), SPANS, x, now)
         except DataError as e:
             failures += 1
             desk.log(now, s["coin"], "SPIKE_NOT_SCORED", str(e))
