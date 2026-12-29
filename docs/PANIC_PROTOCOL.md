@@ -20,6 +20,15 @@ failed. It is separate from the [futures tests](PHASE2_PROTOCOL.md). Nothing fou
 7. **Hours.** Only signals from 07:00 to 23:00 Irish time. Night signals are shown separately.
 8. **Repeats.** After a signal, the same coin gives no other signal of that size for 5 days.
 
+Details written down before any crash was counted:
+
+- The highest price of a crash is fixed at the crash hour. The lowest price of a crash is the lowest one since that highest price. Inside
+  the hour of the highest price, minute candles decide which came first.
+- An hour without any trade is a halt, not calm. The last 6 hours must all have trades.
+- Each crash gives at most one signal, at the first hour that fits step 3. If step 4 or the 5 days forbid it, that crash is over.
+- Random purchases (line 13) have no stop. They are held as long as the trade they are compared with really lasted.
+- The averages of lines 12 and 13 are taken per crash week, like line 2.
+
 ## Costs and fills
 
 The same as in the breakout test: 0.50% to buy and 0.50% to sell, an order of $100 filled at the prices of the real trades that follow

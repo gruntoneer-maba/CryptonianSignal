@@ -330,10 +330,9 @@ def cmd_spikes(a) -> int:
         archive.close()
 
 
-def cmd_breakouts(a) -> int:
-    from . import breakout_run as run
+def _in_steps(a, run, folder: str, report: str, last: int, write) -> int:
     from .spike_history import Archive
-    archive, store = Archive("data/spikes.sqlite", per_second=9), run.Store(Path("data/breakout-test"))
+    archive, store = Archive("data/spikes.sqlite", per_second=9), run.Store(Path(folder))
     try:
         if a.step == "count":
             text, enough = run.count(archive, store)
@@ -343,14 +342,32 @@ def cmd_breakouts(a) -> int:
             failed = getattr(run, a.step)(archive, store, threads=24)
             print("failed, run it again: " + " ".join(failed) if failed else "done")
             return 1 if failed else 0
-        signals, results = run.load(archive, store)
-        out = run.evaluate(signals, results, run.bitcoin_buyer(archive), run.random_buyer(archive))
+        out, text = write(archive, run.load(archive, store))
         Path("reports").mkdir(exist_ok=True)
-        Path("reports/breakouts.md").write_text(run.render(out, signals, results))
-        print("%s. Read reports/breakouts.md and keep it private." % ("passed lines 1 to 13" if out["passed"] else "failed"))
+        Path(report).write_text(text)
+        print("%s. Read %s and keep it private." % ("passed lines 1 to %d" % last if out["passed"] else "failed", report))
         return 0
     finally:
         archive.close()
+
+
+def cmd_breakouts(a) -> int:
+    from . import breakout_run as run
+
+    def write(archive, loaded):
+        out = run.evaluate(*loaded, run.bitcoin_buyer(archive), run.random_buyer(archive))
+        return out, run.render(out, *loaded)
+    return _in_steps(a, run, "data/breakout-test", "reports/breakouts.md", 13, write)
+
+
+def cmd_panics(a) -> int:
+    from . import panic_run as run
+
+    def write(archive, loaded):
+        signals, results, crashes = loaded
+        out = run.evaluate(signals, results, run.bitcoin_buyer(archive), run.random_buyer(archive))
+        return out, run.render(out, signals, results, crashes, run.at_once(archive))
+    return _in_steps(a, run, "data/panic-test", "reports/panics.md", 14, write)
 
 
 def _utc(ts: int) -> str:
@@ -377,7 +394,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                            ("evaluate", cmd_evaluate, "apply the approved pass and fail rules"),
                            ("holdout", cmd_holdout, "spend the final holdout on one strategy that passed"),
                            ("spikes", cmd_spikes, "test whether buying spikes on Coinbase spot would have made money"),
-                           ("breakouts", cmd_breakouts, "test whether buying breakouts on Coinbase spot and holding for days would have made money")):
+                           ("breakouts", cmd_breakouts, "test whether buying breakouts on Coinbase spot and holding for days would have made money"),
+                           ("panics", cmd_panics, "test whether buying after panic selling on Coinbase spot would have made money")):
         s = sub.add_parser(name, help=text)
         s.set_defaults(fn=fn)
         if name == "fetch":
@@ -415,7 +433,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             s.add_argument("--strategy", required=True)
         if name == "spikes":
             s.add_argument("step", choices=("find", "follow", "report"))
-        if name == "breakouts":
+        if name in ("breakouts", "panics"):
             s.add_argument("step", choices=("find", "count", "follow", "report"))
     a = p.parse_args(argv)
     return a.fn(a)
