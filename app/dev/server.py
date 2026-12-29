@@ -18,7 +18,7 @@ from pathlib import Path
 APP = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(APP.parent))
 
-from cryptonian import account, app, buycheck, phone, score  # noqa: E402
+from cryptonian import account, app, bursts, buycheck, phone, score  # noqa: E402
 from cryptonian.bars import DAY, HOUR, Bar  # noqa: E402
 from cryptonian.desk import Desk  # noqa: E402
 from cryptonian.store import Store  # noqa: E402
@@ -57,6 +57,9 @@ def fill() -> None:
     for ago, coin, up, hour, day in ((7 * DAY, "AERO", 0.081, 1.12, 0.97), (6 * DAY, "RSR", 0.055, 0.96, 0.91), (5 * DAY, "SOL", 0.052, None, None), (20 * HOUR, "TINY", 0.12, 0.88, None)):
         i = desk.save_spike(coin, now - ago, {"price": 1.0, "before": 1 / (1 + up), "rise": up, "usd": 90_000, "day_usd": 2e6, "times": 11.0, "cost": 0.004, "at": now - ago, "after_gap": False})
         desk.score_spike(i, {"buy": 1.0, **({"hour": hour} if hour else {}), **({"day": day} if day else {})})
+    for ago, coin, times, change, hour, day in ((300, "WIF", 62, -0.031, None, None), (3 * HOUR, "PEPE", 118, 0.044, 1.02, None), (4 * DAY, "RSR", 53, 0.002, 0.97, 0.93), (5 * DAY, "AERO", 71, -0.06, 1.05, 1.11)):
+        i = desk.save_spike(coin, now - ago, {"price": 1.0, "before": 1 / (1 + change), "change": change, "usd": 4_000 * times, "day_usd": 2e6, "times": times, "cost": 0.004, "at": now - ago}, "bursts")
+        desk.score_spike(i, {"buy": 1.0, **({"hour": hour} if hour else {}), **({"day": day} if day else {})}, "bursts")
     desk.put("fast", {"since": now - 2 * DAY, "last": now, "gaps": [[now - 5 * HOUR, 140]], "coins": 8})
     start = now - 6 * DAY
     desk.put("ideas.paper", {c: {"group": g, "at": start, "start": 1.0, "btc": 100.0, "price": 1 + (i * 7 % 9 - 4) / 25, "book": 0.001 * (i + 1), "ts": now - 600}
@@ -151,6 +154,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         desk = Desk(DESK)
         desk.put("check", {"coin": coin, "ts": now, "price": price, "bids": book[0], "asks": book[1], "past": buycheck.past(bars, price, now)})
         time.sleep(0.5)
+        return {"code": ""}
+
+    def on_readVolumes(self, a):
+        desk, end = Desk(DESK), (int(time.time()) - 5) // 60 * 60
+        time.sleep(1.5)
+        coins = desk.get("spot.list")["coins"]
+        desk.put("bursts", {"ts": end, "missed": 1, "rows": sorted(({"coin": c["coin"], "name": c["name"], "times": t, "usd": c["day_usd"] / 288 * t, "price": c["price"], "before": c["price"] / (1 + x), "change": x}
+                                                                  for c, t, x in zip(coins, (12.4, 0.8, 31.0, 1.1, 64.2, 0.4, 14.0, 0.02), (0.012, -0.002, -0.041, 0.0, 0.027, 0.001, -0.004, 0.0))), key=lambda r: -r["times"])})
         return {"code": ""}
 
     def on_disconnectAccount(self, a):

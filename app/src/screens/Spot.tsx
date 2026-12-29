@@ -22,7 +22,8 @@ export function SpotMarket() {
       const barred = stay.filter((r) => r.sold_in?.length === 0), open = stay.filter((r) => r.sold_in?.length !== 0);
       const cheap = open.filter((r) => !r.dear && !r.unknown), dear = open.filter((r) => r.dear), unknown = open.filter((r) => r.unknown);
       return <>
-        <ul class="rows"><li><a class="row" href="#/spikes"><span><b>{t("spikes")}</b><small>{t(values.spikes ? "spikes_on" : "spikes_off")}</small></span><span aria-hidden="true">›</span></a></li></ul>
+        <ul class="rows"><li><a class="row" href="#/spikes"><span><b>{t("spikes")}</b><small>{t(values.spikes ? "spikes_on" : "spikes_off")}</small></span><span aria-hidden="true">›</span></a></li>
+          <li><a class="row" href="#/bursts"><span><b>{t("bursts")}</b><small>{t("volume_what")}</small></span><span aria-hidden="true">›</span></a></li></ul>
         {!rows.length && <Notice title={t("data_none")} text={t("spot_empty")} />}
         {cheap.length > 0 && <Section title={t("spot_cheap")} aside={<span class="quiet">{cheap.length}</span>}><p class="quiet">{t("spot_cheap_text", { usd: inText(`{usd:${d.size}}`) })}</p><Coins rows={cheap} /></Section>}
         {dear.length > 0 && <Section title={t("spot_dear")} aside={<span class="quiet">{dear.length}</span>}><p class="quiet">{t("spot_dear_text")}</p><Coins rows={dear} /></Section>}
@@ -49,37 +50,45 @@ const Coins = ({ rows }: { rows: any[] }) => (
 );
 
 /** The state of the live watch. It asks again every few seconds, because the connection comes and goes. */
-function useWatch() {
-  const view = useView<any>("spikes"), { load } = view;
+export function useWatch(name: "spikes" | "bursts") {
+  const view = useView<any>(name), { load } = view;
   useEffect(() => { const timer = setInterval(() => { if (!document.hidden) load(); }, 5_000); return () => clearInterval(timer); }, [load]);
   return view;
 }
-const isAway = (d: any) => d.on && d.fast && !d.fast.paused && (!d.fast.last || d.now - d.fast.last > 60);
+const isAway = (d: any) => (d.live ?? d.on) && d.fast && !d.fast.paused && (!d.fast.last || d.now - d.fast.last > 60);
+
+/** What keeps the live alerts from working, and how well the connection has held. */
+export function Live({ d }: { d: any }) {
+  const { device } = useMe(), f = d.fast;
+  return <>
+    {!d.on && <p class="quiet">{t(d.live ? "volume_cost" : "spike_cost")}</p>}
+    {d.on && !device.recording && <Notice kind="bad" title={t("spike_needs_recording")}><Button onClick={() => go("settings")}>{t("open_settings")}</Button></Notice>}
+    {d.on && !device.notifications && <Notice kind="bad" title={t("need_notifications")}><Button kind="main" onClick={() => native.askNotifications()}>{t("allow_notifications")}</Button></Notice>}
+    {d.on && !device.background && <Notice kind="bad" title={t("need_background")}><Button kind="main" onClick={() => native.askBackground()}>{t("allow_background")}</Button></Notice>}
+    {d.on && device.recording && (isAway(d) || !f) && <Notice title={t("spike_connecting")} text={t("spike_connecting_text")} />}
+    {f?.paused && <Notice title={t("spike_paused")} text={t("spike_paused_text")} />}
+    {f?.last && <Facts>
+      <Fact name={t("spike_last")}>{moment(f.last)}</Fact>
+      <Fact name={t("spike_share")} note={t("since", { time: moment(f.since) })}>{percent(f.share, 1)}</Fact>
+      <Fact name={t("spike_longest")}>{duration(f.longest)}</Fact>
+    </Facts>}
+  </>;
+}
 
 // Spikes -------------------------------------------------------------------------------------------
 export function Spikes() {
-  const view = useWatch(), { device, values } = useMe();
+  const view = useWatch("spikes"), { values } = useMe();
   const [editing, setEditing] = useState(false);
   const change = async (key: string, value: unknown) => { if (await set(key, value)) await native.watch(); };
   const practise = async () => { if (await attempt(() => ask("practise"), "practice_set")) { await native.watch(); changed(); setTimeout(changed, 65_000); } };
   return (
     <Loaded of={view}>{(d) => {
-      const f = d.fast, p = d.practice, away = isAway(d);
+      const p = d.practice;
       return <>
         <Notice kind="warn" title={t("spike_warning")} text={t("spike_warning_text")} />
         <div class="card">
           <Switch label={t("spikes")} note={t("spike_what", { rise: percent(d.rules.rise, 0), n: d.watched })} on={d.on} onChange={(on) => change("spikes", on)} />
-          {!d.on && <p class="quiet">{t("spike_cost")}</p>}
-          {d.on && !device.recording && <Notice kind="bad" title={t("spike_needs_recording")}><Button onClick={() => go("settings")}>{t("open_settings")}</Button></Notice>}
-          {d.on && !device.notifications && <Notice kind="bad" title={t("need_notifications")}><Button kind="main" onClick={() => native.askNotifications()}>{t("allow_notifications")}</Button></Notice>}
-          {d.on && !device.background && <Notice kind="bad" title={t("need_background")}><Button kind="main" onClick={() => native.askBackground()}>{t("allow_background")}</Button></Notice>}
-          {d.on && device.recording && (away || !f) && <Notice title={t("spike_connecting")} text={t("spike_connecting_text")} />}
-          {f?.paused && <Notice title={t("spike_paused")} text={t("spike_paused_text")} />}
-          {f?.last && <Facts>
-            <Fact name={t("spike_last")}>{moment(f.last)}</Fact>
-            <Fact name={t("spike_share")} note={t("since", { time: moment(f.since) })}>{percent(f.share, 1)}</Fact>
-            <Fact name={t("spike_longest")}>{duration(f.longest)}</Fact>
-          </Facts>}
+          <Live d={d} />
         </div>
 
         {d.on && <Section title={t("practice")}><div class="card">
@@ -122,18 +131,18 @@ export function Spikes() {
   );
 }
 
-const duration = (s: number, digits = 0) => (s < 90 ? plain(s, digits) + " s" : s < 5400 ? plain(s / 60, 0) + " min" : plain(s / 3600, 1) + " h");
+export const duration = (s: number, digits = 0) => (s < 90 ? plain(s, digits) + " s" : s < 5400 ? plain(s / 60, 0) + " min" : plain(s / 3600, 1) + " h");
 const exits = (all: Record<string, any>): [string, string][] => Object.entries(all).map(([k, x]) => [k, exitText(x)]);
 export const exitText = (x: { stop: number | null; target: number | null; trail: number | null; longest: number }) =>
   t(x.trail === null ? "exit_target" : "exit_trail", { target: percent(x.target, 0), stop: percent(x.stop, 0), trail: percent(x.trail, 0), min: x.longest / 60 });
 
 // One coin -----------------------------------------------------------------------------------------
-export function SpotCoin({ coin, spike }: { coin: string; spike: string | null }) {
-  const view = useView<any>("spot_plan", { coin, ...(spike ? { spike: Number(spike) } : {}) });
+export function SpotCoin({ coin, spike, burst }: { coin: string; spike: string | null; burst: string | null }) {
+  const view = useView<any>("spot_plan", { coin, ...(spike ? { spike: Number(spike) } : {}), ...(burst ? { volume: Number(burst) } : {}) });
   const [buying, setBuying] = useState(false), { values } = useMe();
   return (
     <Loaded of={view}>{(d) => {
-      const c = d.row, s = spike ? d.spike : null, age = s ? Date.now() / 1000 - s.ts : 0, real = d.exits[d.exit].most.real;
+      const c = d.row, v = d.burst, s = spike ? d.spike : null, age = s ? Date.now() / 1000 - s.ts : 0, real = d.exits[d.exit].most.real;
       const pair = !d.sold_in ? "USD" : d.sold_in.includes("USDC") ? "USDC" : d.sold_in[0];
       return <>
         {s && <Panel title={t("spike_title", { x: percent(s.rise, 1, true) })} aside={moment(s.ts)}>
@@ -143,7 +152,15 @@ export function SpotCoin({ coin, spike }: { coin: string; spike: string | null }
             <Fact name={t("spike_volume")} note={t("times_usual", { x: plain(s.times, 0) })}>{compact(s.usd)}</Fact>
           </Facts>
         </Panel>}
-        {s && age > OLD ? <Notice kind="warn" title={t("spike_old")} text={t("spike_old_text")} />
+        {v && <><Panel title={t("volume_title", { x: plain(v.times, 0) })} aside={moment(v.ts)}>
+          <Facts>
+            <Fact name={t("spike_volume")} strong>{compact(v.usd)}</Fact>
+            <Fact name={t("volume_change")}><Change x={v.change} digits={1} /></Fact>
+            <Fact name={t("spike_price")}>{price(v.price)}<At x={[v.price]} /></Fact>
+          </Facts>
+        </Panel>
+          {Date.now() / 1000 - v.ts > OLD ? <Notice kind="warn" title={t("spike_old")} text={t("spike_old_text")} /> : <Notice kind="warn" title={t("spike_warning")} text={t("volume_warning")} />}</>}
+        {v ? null : s && age > OLD ? <Notice kind="warn" title={t("spike_old")} text={t("spike_old_text")} />
           : (d.watched || d.spike) && <Notice kind="warn" title={t("spike_warning")} text={t("spike_warning_text")} />}
         {d.ends && <Notice kind="bad" title={endsText(d.ends)} text={t("ends_text")}>{d.ends.link && <Button onClick={() => native.browse({ url: d.ends.link })}>{t("ends_open")}</Button>}</Notice>}
         {c && !d.watched && <Notice kind="warn" title={t("thin_title")} text={t("thin_text", { usd: compact(c.day_usd), least: compact(d.least_day_usd) })} />}
@@ -200,7 +217,7 @@ function Bought({ d, start, spike, usual, onClose }: { d: any; start: number | n
 
 /** On the first screen: is the watch on, and what did it see last? */
 export function SpikePanel() {
-  const { data: d } = useWatch(), { device } = useMe();
+  const { data: d } = useWatch("spikes"), { device } = useMe();
   if (!d) return null;
   const dead = !device.recording || !device.notifications, state = !d.on ? "off" : dead ? "blocked" : d.fast?.paused ? "paused" : !d.fast || isAway(d) ? "connecting" : "live";
   return (

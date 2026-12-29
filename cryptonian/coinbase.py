@@ -17,6 +17,7 @@ from .bars import HOUR, Bar
 
 BASE = "https://api.coinbase.com/api/v3/brokerage/market"
 NOTICES = "https://status.exchange.coinbase.com/api/v2/incidents.json"      # Coinbase announces here when it will stop trading a coin
+TIME = "https://api.coinbase.com/api/v3/brokerage/time"
 MAX_CANDLES = 300  # Coinbase refuses 350 or more
 ATTEMPTS = 5
 
@@ -116,6 +117,14 @@ class CoinbasePublic:
             return sorted(Bar(int(c["start"]), *(float(c[k]) for k in ("open", "high", "low", "close", "volume"))) for c in reply["candles"])
         except (KeyError, TypeError, ValueError) as e:
             raise DataError("unexpected candles for %s: %r" % (product_id, e)) from e
+
+    def time(self) -> float:
+        """Coinbase's own clock."""
+        reply, _ = self._get(TIME)
+        try:
+            return int(reply["epochMillis"]) / 1000
+        except (KeyError, TypeError, ValueError) as e:
+            raise DataError("unexpected time: %r" % e) from e
 
     def book(self, product_id: str) -> Tuple[List[Tuple[float, float]], List[Tuple[float, float]]]:
         """The best 50 orders on each side, as (price, size)."""

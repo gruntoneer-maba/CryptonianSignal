@@ -1,7 +1,7 @@
-"""Watches spot prices as they happen and tells the owner about spikes, and about the coins they bought after one.
+"""Watches spot prices as they happen and tells the owner about spikes, about unusually large trading, and about the coins they bought.
 
 It runs beside the recording for as long as the app allows, on a stream that Coinbase sends every five seconds for each
-coin that moved. A spike alert is news, not a signal: see spikes.py. Nothing here can place an order.
+coin that moved. An alert is news, not a signal: see spikes.py and bursts.py. Nothing here can place an order.
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from typing import Any, Callable, ContextManager, Deque, Dict, Iterator, List, Optional, Tuple
 
 from . import desk as d
-from . import euro, spot, stops
+from . import bursts, euro, spot, stops
 from .bars import DAY
 from .coinbase import CoinbasePublic, DataError, seconds
 from .desk import Desk
@@ -24,6 +24,9 @@ URL = "wss://advanced-trade-ws.coinbase.com"
 SILENT = 20            # without any price for this long, the connection is dead
 GAP = 15               # a longer break is a gap: the price may have moved unseen
 AGAIN = 10             # ask about the same coin's volume no sooner than this
+NEARLY = 0.8           # the stream only estimates the volume of five minutes, so the candles are asked from this share on
+SAME_NEWS = 600        # a spike and its volume are one piece of news
+FLAT = 0.005           # a smaller price change counts as none
 LOOK_BACK = 60 * MINUTE  # far enough to find the last trade before the window in a quiet coin
 EVERY, SAVE_EVERY = 5, 30
 USUAL_SIZE = 250.0
@@ -47,6 +50,9 @@ class Watcher:
         self.volume: Dict[str, float] = {}             # coins traded in 24 hours
         self.hold: Dict[str, float] = {}
         self.told = {s["coin"]: s["ts"] for s in reversed(desk.spikes(int(clock()) - DAY, 500))}
+        self.flow: Dict[str, Deque[Tuple[float, float]]] = {}      # how much each message added to that
+        self.burst_hold: Dict[str, float] = {}
+        self.burst_told = {s["coin"]: s["ts"] for s in reversed(desk.spikes(int(clock()) - DAY, 500, "bursts"))}
         self.highs: Dict[int, float] = {}
         self.lags: Deque[float] = deque(maxlen=300)    # phone's clock minus Coinbase's, for the newest messages
         self.unbroken = clock()                        # no gap in the prices since then
@@ -69,7 +75,7 @@ class Watcher:
 
     def wanted(self) -> Optional[List[str]]:
         """The coins to follow now, or None if the owner has switched this off."""
-        if not self.settings["spikes"]:
+        if not d.follows_live(self.settings):
             return None
         practising = self.practice and self.practice.get("delay") is None
         if self.settings["spike_wifi"] and self.out.metered() or self.quiet and not self.trades and not practising:
@@ -125,6 +131,11 @@ class Watcher:
         past.append((ts, price))
         while len(past) > 1 and past[1][0] <= ts - self.rules.window:
             past.popleft()
+        flow, added = self.flow.setdefault(coin, deque()), volume - self.volume.get(coin, volume)
+        if added > 0:                                  # it also falls, as the trades of yesterday drop out of the 24 hours
+            flow.append((ts, added))
+        while flow and flow[0][0] <= ts - bursts.WINDOW:
+            flow.popleft()
         self.volume[coin] = volume
         for e in self.trades:
             if e["coin"] == coin:
@@ -135,7 +146,9 @@ class Watcher:
             if stops.hit(self.desk, coin, price, int(ts)):
                 self.tell(stops.key(coin, s), self.phone.say("stop_title", coin=coin), self.phone.say("stop", price=euro.price(price, euro.rate(self.desk)), stop=euro.price(s["price"], euro.rate(self.desk))), "stops", self.quiet)
         if coin in self.coins:
-            self.check_spike(coin, ts, price)
+            if self.settings["spikes"]:
+                self.check_spike(coin, ts, price)
+            self.check_burst(coin, ts, price)
 
     # Spikes --------------------------------------------------------------------------------------
     def check_spike(self, coin: str, ts: float, price: float) -> None:
@@ -174,6 +187,44 @@ class Watcher:
         if risen >= self.rules.rise - 1e-12 and usd < need and usd / need > (near[coin]["usd"] / near[coin]["need"] if coin in near else -1):
             near[coin] = {"ts": ts, "rise": risen, "usd": usd, "need": need}
             self.desk.put("spot.near", near)
+
+    # Unusual volume ----------------------------------------------------------------------------------
+    def check_burst(self, coin: str, ts: float, price: float) -> None:
+        """Seen and kept whenever live prices are on. Told only if the owner wants these alerts."""
+        times, amount = self.settings["volume_times"], sum(n for _, n in self.flow[coin])
+        about = usual(max(0.0, self.volume[coin] - amount) * price)
+        if amount * price < NEARLY * max(bursts.LEAST_USD, times * about) or ts < self.burst_hold.get(coin, 0) or ts - self.burst_told.get(coin, 0) < bursts.QUIET:
+            return
+        self.burst_hold[coin] = ts + AGAIN
+        minute = int(ts) // MINUTE * MINUTE
+        try:
+            bars = self.source.minutes(coin + "-USD", minute - LOOK_BACK, minute + MINUTE)
+        except DataError as e:
+            self.desk.log(int(ts), coin, "VOLUME_NOT_CHECKED", str(e))
+            return
+        start = minute - bursts.WINDOW + MINUTE        # the minute that has just begun is the fifth
+        before = next((b.close for b in reversed(bars) if b.start < start), price)
+        day = max(0.0, self.volume[coin] - sum(b.volume for b in bars if b.start >= start)) * before
+        if day < self.rules.least_day_usd or ts - self.coins[coin]["since"] < self.rules.least_age:
+            return
+        x = bursts.measure(bars, start, minute + MINUTE, day)
+        if x["usd"] < bursts.LEAST_USD or x["times"] < times or not x["before"]:
+            return
+        self.burst_told[coin] = ts
+        x.update(price=price, change=price / x["before"] - 1, day_usd=day, cost=self.cost(coin), at=ts)
+        id, known = self.desk.save_spike(coin, int(ts), x, "bursts"), ts - self.told.get(coin, 0) < SAME_NEWS
+        if self.settings["volume_alerts"] and not known:
+            title, body = self.burst_words(coin, x)
+            self.tell("volume:%s:%d" % (coin, int(ts)), title, body, "spot/%s?volume=%d" % (coin, id), self.quiet, email=False)
+
+    def burst_words(self, coin: str, x: Dict[str, Any]) -> Tuple[str, str]:
+        say, fx, last, change = self.phone.say, euro.rate(self.desk), spot.ends(self.desk).get(coin), x["change"]
+        body = say("volume_flat" if abs(change) < FLAT else "volume_up" if change > 0 else "volume_down", usd=euro.short(x["usd"], fx), change="%.1f%%" % (100 * abs(change)), price=euro.price(x["price"], fx))
+        if (self.desk.get("halt") or {}).get("real"):
+            body += say("spike_halt")
+        if last:
+            body = (say("spike_ends_at", time=self.phone.time(last["at"])) if last["at"] else say("spike_ends")) + body
+        return say("volume_title", coin=coin, times="%.0f" % x["times"]), body
 
     def cost(self, coin: str) -> Optional[float]:
         """What the order book takes from a small round trip now, or when it was last read."""
@@ -321,7 +372,7 @@ def watch(desk_path: str, language: str, zone: str, out: Any) -> None:
     connection, desk = Connection(timeout=5), Desk(desk_path)
     try:
         chosen, source = desk.get("set.language", "auto"), CoinbasePublic(connection, attempts=1)
-        if desk.get("spot.list") is None and desk.settings(int(time.time()))["spikes"]:
+        if desk.get("spot.list") is None and d.follows_live(desk.settings(int(time.time()))):
             spot.update_list(desk, source, int(time.time()))
         follow(Watcher(desk, source, Phone(language if chosen == "auto" else chosen, zone), out))
     finally:

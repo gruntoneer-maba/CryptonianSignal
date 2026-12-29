@@ -9,6 +9,7 @@ import { ask, native } from "./engine";
 import { language, problem, setLanguage, t, type Key } from "./i18n";
 import { Mine, type Me } from "./me";
 import { Account } from "./screens/Account";
+import { Bursts } from "./screens/Bursts";
 import { Calculator } from "./screens/Calculator";
 import { Idea, Ideas } from "./screens/Ideas";
 import { About, Help, More, Welcome } from "./screens/Info";
@@ -38,10 +39,10 @@ const ICONS: Record<string, string> = {
 const Icon = ({ name }: { name: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[name]} stroke-width={name === "more" ? 3 : undefined} /></svg>;
 
 const TABS = ["today", "signals", "market", "journal"], EXTRA = ["calculator", "strategies", "performance", "settings", "help"];
-const UNDER: Record<string, string> = { signal: "signals", coin: "market", spot: "market", spikes: "market", ideas: "market", idea: "market", search: "market", check: "market", trade: "journal", entry: "journal", about: "help", account: "settings", stops: "settings", scorecard: "market" };
+const UNDER: Record<string, string> = { signal: "signals", coin: "market", spot: "market", spikes: "market", ideas: "market", idea: "market", search: "market", check: "market", bursts: "market", trade: "journal", entry: "journal", about: "help", account: "settings", stops: "settings", scorecard: "market" };
 const OLD_RATE = 86_400;     // seconds. It is renewed every six hours, so an older one means that something is wrong.
-const STAYS_REAL = ["spot", "spikes", "ideas", "idea", "search", "check", "stops", "scorecard"];      // also in made-up mode
-const SEARCHED = ["signals", "market", "coin", "spot", "spikes", "ideas", "idea"];   // these have the search button
+const STAYS_REAL = ["spot", "spikes", "ideas", "idea", "search", "check", "stops", "scorecard", "bursts"];      // also in made-up mode
+const SEARCHED = ["signals", "market", "coin", "spot", "spikes", "bursts", "ideas", "idea"];   // these have the search button
 
 function route() {
   const [path = "", query = ""] = location.hash.replace(/^#\/?/, "").split("?");
@@ -55,13 +56,14 @@ function screen(r: ReturnType<typeof route>): [title: string, body: ComponentChi
     case "signals": return [t("signals"), <Signals on={r.id === "spot" ? "spot" : "futures"} />];
     case "market": return [t("market"), <Market />];
     case "coin": return [r.id, <Coin coin={r.id} />];
-    case "spot": return r.id ? [r.id, <SpotCoin coin={r.id} spike={r.query.get("spike")} />] : [t("market"), <SpotMarket />];
+    case "spot": return r.id ? [r.id, <SpotCoin coin={r.id} spike={r.query.get("spike")} burst={r.query.get("volume")} />] : [t("market"), <SpotMarket />];
     case "ideas": return [t("market"), <Ideas />];
     case "idea": return [r.id, <Idea coin={r.id} />];
     case "search": return [t("search"), <Search from={r.query.get("in")} />];
     case "check": return r.id ? [t("check_title", { coin: r.id }), <Check coin={r.id} />] : [t("check"), <Search from="spot" check />];
     case "spikes": return [t("spikes"), <Spikes />];
-    case "scorecard": return [t("scorecard"), <Scorecard />];
+    case "bursts": return [t("bursts"), <Bursts />];
+    case "scorecard": return [t("scorecard"), <Scorecard of={r.id === "bursts" ? "bursts" : "spikes"} />];
     case "calculator": return [t("calculator"), <Calculator />];
     case "strategies": return [t("strategies"), <Strategies />];
     case "journal": return [t("journal"), <Journal />];
@@ -125,7 +127,7 @@ function App() {
   setRate(pretend ? me.made_up_eurusd : me.eurusd?.rate);
   const [title, body] = screen(r), top = TABS.includes(r.name) || r.name === "more" || r.name === "ideas" || (r.name === "spot" && !r.id);
   const here = UNDER[r.name] ?? r.name;
-  const side = r.name === "spot" || r.name === "spikes" || r.name === "scorecard" || r.id === "spot" ? "spot" : r.name === "ideas" || r.name === "idea" ? "all" : "futures";
+  const side = r.name === "spot" || r.name === "spikes" || r.name === "scorecard" || r.name === "bursts" || r.id === "spot" ? "spot" : r.name === "ideas" || r.name === "idea" ? "all" : "futures";
   const link = (k: string, kind: string) => {
     const on = here === k || (k === "more" && !TABS.includes(here));
     return <a key={k} class={kind} href={"#/" + k} aria-current={on ? "page" : undefined}><Icon name={k} />{t(k as Key)}</a>;

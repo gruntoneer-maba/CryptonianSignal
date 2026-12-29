@@ -1,4 +1,4 @@
-"""What became of each spike alert: the result of a purchase two minutes later, sold after an hour or after a day, all costs paid.
+"""What became of each spike alert, and of each burst of trading: the result of a purchase two minutes later, sold after an hour or after a day, all costs paid.
 
 This is a record, not a test. It changes no rule and proves nothing about future alerts. To leave the tests alone, whose last
 checks use prices that nobody has looked at yet, it does not count
@@ -38,7 +38,7 @@ def bought_at(s: Dict[str, Any]) -> int:
 def update(desk: Desk, source: CoinbasePublic, now: int, deadline: Callable[[], bool]) -> None:
     """Called after each round of recording. Each price is asked for once it exists, and then kept."""
     failures = 0
-    for s in desk.spikes(max(FROM, now - DAY - GIVE_UP - HOUR), 500):
+    for table, s in [(table, s) for table in ("spikes", "bursts") for s in desk.spikes(max(FROM, now - DAY - GIVE_UP - HOUR), 500, table)]:
         if left_out(s):
             continue
         x, buy, before = dict(s.get("score") or {}), bought_at(s), s.get("score")
@@ -55,7 +55,7 @@ def update(desk: Desk, source: CoinbasePublic, now: int, deadline: Callable[[], 
             failures += 1
             desk.log(now, s["coin"], "SPIKE_NOT_SCORED", str(e))
         if x != (before or {}):
-            desk.score_spike(s["id"], x)
+            desk.score_spike(s["id"], x, table)
         if failures >= 3 or deadline():
             break
 
@@ -66,16 +66,18 @@ def results(desk: Desk, s: Dict[str, Any], fee: float) -> Dict[str, Optional[flo
     return {k: after_costs(x[k] / x["buy"] - 1, book, fee) if x.get("buy") and x.get(k) and book is not None else None for k in SPANS}
 
 
-def view(desk: Desk, now: int) -> Dict[str, Any]:
+def view(desk: Desk, now: int, table: str = "spikes") -> Dict[str, Any]:
+    """For bursts of trading, those with a rising and with a falling price are also added up apart: they are different news."""
     fee, rows = spot.fee(desk), []
-    for s in desk.spikes(now - 400 * DAY, 500):
+    for s in desk.spikes(now - 400 * DAY, 20_000, table):
         why, r, x = left_out(s), results(desk, s, fee["share"]), s.get("score") or {}
         lost = why is None and ("buy" in x and not x["buy"] or any(k in x and r[k] is None for k in SPANS) or not all(k in x for k in SPANS) and now > bought_at(s) + DAY + GIVE_UP)
-        rows.append({"id": s["id"], "coin": s["coin"], "ts": s["ts"], "rise": s["rise"], "why": why or ("NO_PRICE" if lost else None if all(r[k] is not None for k in SPANS) else "WAITS"), **r})
+        rows.append({"id": s["id"], "coin": s["coin"], "ts": s["ts"], "rise": s["rise"] if table == "spikes" else s["change"], "times": s["times"], "why": why or ("NO_PRICE" if lost else None if all(r[k] is not None for k in SPANS) else "WAITS"), **r})
 
-    def total(k: str) -> Dict[str, Any]:
-        all_: List[float] = [r[k] for r in rows if r[k] is not None]
+    def total(k: str, which: Callable[[Dict[str, Any]], bool] = lambda r: True) -> Dict[str, Any]:
+        all_: List[float] = [r[k] for r in rows if r[k] is not None and which(r)]
         return {"n": len(all_), "mean": sum(all_) / len(all_) if all_ else None, "middle": median(all_) if all_ else None, "gained": sum(v > 0 for v in all_), "worst": min(all_, default=None)}
 
     return {"rows": rows[:100], "hour": total("hour"), "day": total("day"), "no_price": sum(r["why"] == "NO_PRICE" for r in rows), "before": sum(r["why"] == "BEFORE" for r in rows),
-            "futures": sum(r["why"] == "FUTURE" for r in rows), "from": FROM, "few": FEW, "fee": fee, "react": REACT, "now": now}
+            "futures": sum(r["why"] == "FUTURE" for r in rows), "from": FROM, "few": FEW, "fee": fee, "react": REACT, "now": now,
+            "rising": {k: total(k, lambda r: r["rise"] >= 0) for k in SPANS}, "falling": {k: total(k, lambda r: r["rise"] < 0) for k in SPANS}}

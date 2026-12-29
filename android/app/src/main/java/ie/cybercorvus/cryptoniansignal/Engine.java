@@ -102,6 +102,11 @@ final class Engine {
         return module(c, "buycheck").callAttr("refresh", desk(c), coin).toString();
     }
 
+    /** Asks Coinbase what every watched coin traded in the last five minutes. It takes ten seconds or more. Returns "" or a code. */
+    static String readVolumes(Context c) {
+        return module(c, "bursts").callAttr("refresh", desk(c)).toString();
+    }
+
     static void disconnectAccount(Context c) throws GeneralSecurityException, IOException {
         Settings.setCoinbaseKey(c, "");
         module(c, "account").callAttr("disconnect", desk(c));
