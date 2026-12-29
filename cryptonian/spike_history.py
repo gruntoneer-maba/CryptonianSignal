@@ -166,8 +166,16 @@ class History:
             if not isinstance(rows, list):
                 raise Unavailable("%s: unexpected candles" % self.coin)
             self._blocks[key] = {int(t): Bar(int(t), float(o), float(h), float(l), float(c), float(v))
-                                 for t, l, h, o, c, v in rows if start <= t <= last}
+                                 for t, l, h, o, c, v in rows if start <= t <= last and not (width == HOUR and self._wrong(int(t), float(v)))}
         return self._blocks[key]
+
+    def _wrong(self, t: int, volume: float) -> bool:
+        """In place of a first hour without trades, Coinbase can answer with the candle of the whole week or month, so with prices
+        from the future. It holds more trading than its day."""
+        if t % DAY or t < FIRST_DAY:
+            return False
+        day = self.days().get(t)
+        return day is None or volume > 1.02 * day.volume
 
     def days(self) -> Dict[int, Bar]:
         if self._days is None:

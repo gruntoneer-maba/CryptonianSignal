@@ -189,12 +189,19 @@ def follow(h: History, t: int, stop: float, delay: int = DELAY, limit: Optional[
                 forced, level = now, raised
                 break
         level = raised
+    return Result(h.coin, t, entry, bought, *leave(h, coins, entry, _away(p, start, entry, True), bought, last if forced is None else forced,
+                                                   "TIME" if forced is None else "STOP", touched, level))
+
+
+def leave(h: History, coins: float, entry: float, away: float, bought: float, moment: float, reason: str, touched: Optional[int], level: float,
+          around: int = 30 * MINUTE) -> Tuple[float, str, float, float, float]:
+    """Sells at the market at `moment`, or by the stop order at `level` in the minute `touched`. Gives the last five fields of a
+    result. `away` is the distance between the purchase and the middle of the market."""
     if touched is None:
-        reason, moment = ("STOP", float(forced)) if forced is not None else ("TIME", last)
-        q = Path(h, moment - 30 * MINUTE, moment + 30 * MINUTE)
+        q = Path(h, moment - around, moment + around)
         got, usd, sold = take(q, moment, False, coins)
     else:
-        q = Path(h, touched - 30 * MINUTE, touched + 30 * MINUTE)
+        q = Path(h, touched - around, touched + around)
         moment = next((x.t for x in q.rows if max(touched, bought) <= x.t < touched + 3 * MINUTE and x.price <= level), float(touched + MINUTE))
         reason, market = "STOP", checks(moment, moment + 2 * DAY)[0] + REACT
         got, usd, sold = take(q, moment, False, coins, level * (1 - LIMIT), market)
@@ -202,10 +209,9 @@ def follow(h: History, t: int, stop: float, delay: int = DELAY, limit: Optional[
             more, extra, later = take(q, market, False, coins - got)
             reason, got, usd, sold = "FELL THROUGH", got + more, usd + extra, later if more else sold
     if got <= 0:
-        return Result(h.coin, t, entry, bought, 0.0, "HALTED", moment, -1.0, -1.0)
+        return 0.0, "HALTED", moment, -1.0, -1.0
     out = usd / coins                                           # coins that nobody bought are worth nothing
-    return Result(h.coin, t, entry, bought, out, reason, sold, _net(entry, out, FEE),
-                  _net(entry * (1 + _away(p, start, entry, True)), out * (1 - _away(q, moment, out, False)), 2 * FEE))
+    return out, reason, sold, _net(entry, out, FEE), _net(entry * (1 + away), out * (1 - _away(q, moment, out, False)), 2 * FEE)
 
 
 # Judging -----------------------------------------------------------------------------------------------

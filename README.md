@@ -26,7 +26,7 @@ Futures can lose more than you expect, and quickly.
 | `spot` `spikes` `fast` | Which spot coins are watched, what counts as a spike, and the live connection. Buying spikes failed its backtest |
 | `bursts` | Coins that trade far more than their usual in five minutes. Information only, not tested |
 | `urges` | Coins the owner was tempted to buy, and what that would have brought |
-| `spike_history` `spike_test` `breakout_test` | Tests of two ideas for spot on past prices: buying spikes, and buying breakouts to hold for days. Both failed |
+| `spike_history` `spike_test` `breakout_test` `panic_test` | Tests of three ideas for spot on past prices: buying spikes, buying breakouts to hold for days, and buying after panic selling. All three failed |
 | `ideas` | Why some coins could succeed, what speaks against them, and their results on paper |
 | `account` | Reads the owner's Coinbase account with a view-only key |
 | `phone` `app/` `android/` | The Android app: recorder, screens in English and Romanian, phone and email alerts. It runs the same Python code |

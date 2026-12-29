@@ -1,7 +1,7 @@
 """A stand-in for Coinbase's public REST API. Same fields as the real one, made-up round values."""
 import urllib.parse
 
-from cryptonian.bars import HOUR
+from cryptonian.bars import DAY, HOUR
 
 
 def product(pid="BIP-20DEC30-CDE", price="100000", size="0.01", tick="5", funding="0.00001",
@@ -30,6 +30,7 @@ class FakeCoinbase:
         self.products = {"BIP-20DEC30-CDE": product(),
                          "ETP-20DEC30-CDE": product("ETP-20DEC30-CDE", "2000", "0.1", "0.5", root="ETH")}
         self.missing = set()
+        self.wrong, self.day_volume = {}, 24 * 7.0             # hours with the candle of a whole week: {start: volume}
         self.spot, self.bars, self.books, self.notices, self.ideas = [], {}, {}, [], None
 
     def __call__(self, url):
@@ -48,10 +49,13 @@ class FakeCoinbase:
         if q.get("granularity") == "ONE_MINUTE":
             return {"candles": [dict(zip(("start", "low", "high", "open", "close", "volume"), map(str, b))) for b in self.bars.get(parts.path.split("/")[-2], ())
                                 if int(q["start"]) <= b[0] <= int(q["end"])][::-1]}, server
+        if q.get("granularity") == "ONE_DAY":
+            days = range(-(-int(q["start"]) // DAY) * DAY, int(q["end"]) + 1, DAY)
+            return {"candles": [{"start": str(t), "open": "100", "high": "101", "low": "99", "close": "100.5", "volume": str(self.day_volume)} for t in days if self.day_volume]}, server
         if parts.path.endswith("/candles"):
             assert (int(q["end"]) - int(q["start"])) / HOUR < 350, "Coinbase refuses 350 or more"
             first = -(-int(q["start"]) // HOUR) * HOUR
-            rows = [{"start": str(t), "open": "100", "high": "101", "low": "99", "close": "100.5", "volume": "7"}
+            rows = [{"start": str(t), "open": "100", "high": "101", "low": "99", "close": "100.5", "volume": str(self.wrong.get(t, 7))}
                     for t in range(first, int(q["end"]) + 1, HOUR) if t <= self.now and t not in self.missing]
             return {"candles": rows[::-1]}, server
         if parts.path.endswith("/product_book") and q["product_id"] in self.books:
