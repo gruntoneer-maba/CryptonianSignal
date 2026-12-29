@@ -8,6 +8,7 @@ import { useMe } from "../me";
 import { attempt, Button, changed, Chip, Choice, Fact, Facts, Field, go, Loaded, Notice, Section, Select, Sheet, Switch, useView } from "../ui";
 import { At, MoneyField, useDollars } from "./Price";
 import { EditLimit, set } from "./Settings";
+import { useUrge } from "./Urges";
 
 const OLD = 10 * 60;     // seconds after which a spike is history
 
@@ -139,7 +140,7 @@ export const exitText = (x: { stop: number | null; target: number | null; trail:
 // One coin -----------------------------------------------------------------------------------------
 export function SpotCoin({ coin, spike, burst }: { coin: string; spike: string | null; burst: string | null }) {
   const view = useView<any>("spot_plan", { coin, ...(spike ? { spike: Number(spike) } : {}), ...(burst ? { volume: Number(burst) } : {}) });
-  const [buying, setBuying] = useState(false), { values } = useMe();
+  const [buying, setBuying] = useState(false), { values } = useMe(), urge = useUrge(coin);
   return (
     <Loaded of={view}>{(d) => {
       const c = d.row, v = d.burst, s = spike ? d.spike : null, age = s ? Date.now() / 1000 - s.ts : 0, real = d.exits[d.exit].most.real;
@@ -173,8 +174,10 @@ export function SpotCoin({ coin, spike, burst }: { coin: string; spike: string |
           {d.sold_in?.length > 0 && <Fact name={t("spot_pays_with")}>{d.sold_in.join(", ")}</Fact>}
           {c?.limit_only && <Fact name={t("spot_limit_only")}>{t("yes")}</Fact>}
         </Facts>
+        {urge.panel}
         <div class="buttons">
           <a class="button main" href={"#/check/" + coin}>{t("check")}</a>
+          {c && urge.button}
           {!d.read_only && <Button onClick={() => setBuying(true)}>{t("bought")}</Button>}
           <Button onClick={() => native.browse({ url: `https://www.coinbase.com/advanced-trade/spot/${coin}-${pair}` })}>{t("open_coinbase")}</Button>
           {d.futures && <a class="button" href={"#/coin/" + coin}>{t("coin_future")}</a>}

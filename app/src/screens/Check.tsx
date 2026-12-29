@@ -7,6 +7,7 @@ import { code, problem, t, type Key } from "../i18n";
 import { Button, changed, Choice, Fact, Facts, Field, Loaded, Notice, useView } from "../ui";
 import { At } from "./Price";
 import { endsText } from "./Spot";
+import { useUrge } from "./Urges";
 
 const OLD = 60;            // seconds after which the order book is read again
 const typing = { amount: "100", stop: "0.05" };      // still there after a look at another screen
@@ -35,7 +36,7 @@ export function Check({ coin }: { coin: string }) {
 }
 
 function Answer({ d, read }: { d: any; read: () => Promise<void> }) {
-  const x = d.past, old = Date.now() / 1000 - d.seen > 5 * OLD, pair = !d.sold_in?.length || d.sold_in.includes("USD") ? "USD" : d.sold_in.includes("USDC") ? "USDC" : d.sold_in[0];
+  const urge = useUrge(d.coin), x = d.past, old = Date.now() / 1000 - d.seen > 5 * OLD, pair = !d.sold_in?.length || d.sold_in.includes("USD") ? "USD" : d.sold_in.includes("USDC") ? "USDC" : d.sold_in[0];
   const words = (k: string) => t(("check_" + k) as Key, { usd: money(d.usd, 0), near: money(d.near, 0), most: upTo(d.most), day: percent(x.day, 1, true), week: percent(x.week, 1, true), usual: percent(x.usual, 1), stop: percent(d.stop, 0) });
   return <>
     {old && <Notice title={t("check_old", { time: clock(d.seen) })}><Button onClick={read}>{t("check_again")}</Button></Notice>}
@@ -73,7 +74,9 @@ function Answer({ d, read }: { d: any; read: () => Promise<void> }) {
       <Fact name={t("spot_most")} note={t(d.budget ? "spot_most_note" : "spot_no_budget")}>{upTo(d.most)}</Fact>
     </Facts></Panel>
 
+    {urge.panel}
     <div class="buttons">
+      {urge.button}
       <Button onClick={read}>{t("check_again")}</Button>
       <a class="button" href={"#/spot/" + d.coin}>{t("check_page")}</a>
       {d.sold_in?.length !== 0 && <Button onClick={() => native.browse({ url: `https://www.coinbase.com/advanced-trade/spot/${d.coin}-${pair}` })}>{t("open_coinbase")}</Button>}

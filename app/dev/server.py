@@ -60,6 +60,9 @@ def fill() -> None:
     for ago, coin, times, change, hour, day in ((300, "WIF", 62, -0.031, None, None), (3 * HOUR, "PEPE", 118, 0.044, 1.02, None), (4 * DAY, "RSR", 53, 0.002, 0.97, 0.93), (5 * DAY, "AERO", 71, -0.06, 1.05, 1.11)):
         i = desk.save_spike(coin, now - ago, {"price": 1.0, "before": 1 / (1 + change), "change": change, "usd": 4_000 * times, "day_usd": 2e6, "times": times, "cost": 0.004, "at": now - ago}, "bursts")
         desk.score_spike(i, {"buy": 1.0, **({"hour": hour} if hour else {}), **({"day": day} if day else {})}, "bursts")
+    for ago, coin, mood, prices in ((7.8 * DAY, "WIF", "fomo", (1.03, 0.91, 0.84)), (7.6 * DAY, "AERO", "bored", (0.99, 1.18, 1.31)), (7.5 * DAY, "RSR", None, (0.98, 0.95, 0.97)), (3 * DAY, "TINY", "fomo", (1.06, 0.7)),
+                                    (2 * DAY, "SOL", "calm", None), (2 * HOUR, "RSR", "unsure", (0.985,))):
+        desk.save_urge(None, coin, int(now - ago), dict({"mood": mood, "cost": 0.003}, **({"buy": 1.0, **dict(zip(("hour", "day", "week"), prices))} if prices else {})))
     desk.put("fast", {"since": now - 2 * DAY, "last": now, "gaps": [[now - 5 * HOUR, 140]], "coins": 8})
     start = now - 6 * DAY
     desk.put("ideas.paper", {c: {"group": g, "at": start, "start": 1.0, "btc": 100.0, "price": 1 + (i * 7 % 9 - 4) / 25, "book": 0.001 * (i + 1), "ts": now - 600}

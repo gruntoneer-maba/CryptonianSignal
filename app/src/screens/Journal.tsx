@@ -7,15 +7,16 @@ import { At, MoneyField, useDollars } from "./Price";
 import { attempt, back, Button, changed, Chip, Choice, Confirm, Fact, Facts, Field, go, Loaded, Notice, Select, Sheet, Side, useView } from "../ui";
 
 const MOODS = ["none", "calm", "fomo", "unsure", "revenge", "bored"];
-const moods = () => MOODS.map((m) => [m, t(("mood_" + m) as Key)] as [string, string]);
+export const moods = () => MOODS.map((m) => [m, t(("mood_" + m) as Key)] as [string, string]);
 const given = (x: string | null) => typed(x ?? "");
-const mood = (m: string) => (m === "none" ? null : m);
+export const mood = (m: string) => (m === "none" ? null : m);
 
 export function Journal() {
   const view = useView<any>("journal");
   return (
     <Loaded of={view}>{(d) => <>
       {d.read_only ? <p class="quiet">{t("made_up_journal")}</p> : <div class="buttons"><Button kind="main" onClick={() => go("trade")}>{t("add_trade")}</Button><Button onClick={() => go("spot")}>{t("bought")}</Button><Button onClick={() => go("account")}>{t("account")}</Button></div>}
+      <ul class="rows"><li><a class="row" href="#/urges"><span><b>{t("urges")}</b><small>{t("urge_line")}</small></span><span aria-hidden="true">›</span></a></li></ul>
       {!d.rows.length ? <Notice title={t("journal_empty")} text={t("journal_empty_text")} /> : (
         <ul class="rows">{d.rows.map((e: any, i: number) => (
           <li key={e.id ?? i}><a class="row" href={"#/entry/" + (e.id ?? i)}>
