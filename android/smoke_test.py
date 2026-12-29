@@ -379,10 +379,13 @@ def run(old_apk, apk):
     wait("the back button returns to the ideas", shows("Ideas, not signals"))
     tap("Spot")
     tap("Unusual volume")
+    began = time.time()
     wait("the volume screen says that it is news", shows("Volume on its own has not been tested"))
-    wait("the last five minutes of every coin are read", lambda: len(watched("bursts").get("rows", ())) > 20)
+    wait("the last five minutes of every coin are read", lambda: watched("bursts").get("ts") and not shows("Asking Coinbase")())
     wait("the list appears by itself", shows("Unusually large now"))
-    print("     coins read: %d, not read: %d" % (len(watched("bursts")["rows"]), watched("bursts")["missed"]), flush=True)
+    print("     coins read: %d, not read: %d, in %.0f seconds. %s" % (len(watched("bursts")["rows"]), watched("bursts")["missed"], time.time() - began,
+                                                                  desk("SELECT product || ': ' || detail FROM incidents WHERE code='VOLUME_NOT_READ' ORDER BY ts DESC LIMIT 1") or "No error"), flush=True)
+    assert len(watched("bursts")["rows"]) > 20 and watched("bursts")["missed"] < 5
     shell("input keyevent BACK")
     tap("Spike alerts")
     wait("the spike screen says that it is news", shows("not a buy signal"))

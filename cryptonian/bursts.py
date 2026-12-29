@@ -27,6 +27,7 @@ QUIET = 6 * HOUR               # one alert for each coin in this time
 LOOK_BACK = HOUR               # far enough to find the last price before the window in a quiet coin
 SETTLED = 5                    # seconds until Coinbase's candle of a finished minute is complete
 FRESH = 30                     # a list this young is not read again
+PACE = 0.125                   # seconds from one request to the next: Coinbase allows ten a second, and the recording needs some of them
 LONGEST = 45.0                 # for one reading of all coins
 _reading = threading.Lock()
 
@@ -40,14 +41,17 @@ def measure(bars: Sequence[Bar], start: int, end: int, day_usd: float) -> Dict[s
     return {"usd": usd, "times": usd / usual(day_usd), "before": before, "price": price, "change": price / before - 1 if before else None}
 
 
-def scan(desk: Desk, source: CoinbasePublic, now: float, deadline: Callable[[], bool]) -> bool:
+def scan(desk: Desk, source: CoinbasePublic, now: float, deadline: Callable[[], bool],
+         clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) -> bool:
     """Reads the last five whole minutes of every watched coin. False if there was nothing to read or Coinbase did not answer."""
     end = int(now - SETTLED) // MINUTE * MINUTE
     coins = [c for c in (desk.get("spot.list") or {"coins": []})["coins"] if spot.tradable(desk, c["coin"])]
-    rows, failures = [], 0
+    rows, failures, following = [], 0, clock()
     for c in coins:
         if failures >= 3 or deadline():
             break
+        sleep(max(0.0, following - clock()))
+        following = clock() + PACE
         try:
             bars = source.minutes(c["coin"] + "-USD", end - WINDOW - LOOK_BACK, end - 1)
         except DataError as e:
@@ -74,7 +78,7 @@ def refresh(desk_path: str) -> str:
     with _reading:
         connection, desk, began = Connection(timeout=10), Desk(desk_path), time.monotonic()
         try:
-            source = CoinbasePublic(connection, attempts=1)
+            source = CoinbasePublic(connection, attempts=2)
             now = source.time()                        # Coinbase's clock: the phone's own may be wrong
             if now - (desk.get("bursts") or {"ts": 0})["ts"] < MINUTE + FRESH:
                 return ""

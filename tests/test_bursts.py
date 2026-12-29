@@ -79,13 +79,23 @@ def test_what_could_not_be_read_is_counted_and_nothing_replaces_a_good_list(fill
     assert not bursts.scan(desk, source, NOW + 600, lambda: True)
 
 
+def test_it_never_asks_faster_than_coinbase_allows(filled):  # noqa: F811
+    desk, fake, source, end = three(filled)
+    now, asked = [0.0], []
+    fake_minutes = source.minutes
+    source.minutes = lambda *a: (asked.append(now[0]), now.__setitem__(0, now[0] + 0.01), fake_minutes(*a))[2]
+    bursts.scan(desk, source, NOW, lambda: False, lambda: now[0], lambda s: now.__setitem__(0, now[0] + s))
+    assert asked == pytest.approx([0, bursts.PACE, 2 * bursts.PACE])
+
+
 def test_the_app_reads_with_coinbases_clock_and_not_twice_in_a_row(filled, monkeypatch):  # noqa: F811
     desk, fake, source, end = three(filled)
     monkeypatch.setattr(bursts, "Connection", lambda timeout: type("C", (), {"__call__": lambda self, url: ({"epochMillis": str(NOW * 1000)}, NOW) if url.endswith("/time") else fake(url), "close": lambda self: None})())
     assert bursts.refresh(filled.paths[1]) == "" and filled("bursts")["ts"] == end and len(fake.calls) == 3
     assert bursts.refresh(filled.paths[1]) == "" and len(fake.calls) == 3
     desk.put("bursts", None)
-    fake.fail = [OSError("away")] * 3
+    fake.fail = [OSError("away")] * 6
+    monkeypatch.setattr("time.sleep", lambda s: None)
     assert bursts.refresh(filled.paths[1]) == "VOLUME_FAILED" and filled("bursts")["rows"] == []
 
 
