@@ -364,6 +364,8 @@ def run(old_apk, apk):
     shot("04-check")
     shell("input keyevent BACK")
     wait("the back button returns to the coin", shows("Thinly traded, not watched"))
+    tap("I'm tempted to buy", scrolling=True)
+    wait("one tap notes an urge", lambda: shows("Urge noted")() and desk("SELECT count(*) FROM urges") == 1)
     shell("input keyevent BACK")
     wait("and to the search", shows("Most traded"))
     shell("input keyevent BACK")

@@ -19,6 +19,7 @@ from . import ideas as thoughts
 from . import score
 from . import spot
 from . import stops as own_stops
+from . import urges as tempted
 from .backtest import Signal
 from .bars import DAY, HOUR, Bar, resample
 from .contracts import CONTRACTS
@@ -42,7 +43,7 @@ PAPER_NEEDS = {"days": 56, "signals": 30}
 IDEAS = ("A-trend", "B-breakout", "C-pullback", "D-crowded", "E-basis", "F-squeeze")
 
 
-NO_MARKET = ("settings", "change", "backup", "backup_file", "restore", "forget", "own_account", "journal_note", "spot_market", "scorecard", "bursts", "search", "stops", "stop_set", "ideas", "spikes", "practise")  # these must answer at once
+NO_MARKET = ("settings", "change", "backup", "backup_file", "restore", "forget", "own_account", "journal_note", "spot_market", "scorecard", "bursts", "urges", "urge", "urge_feel", "urge_delete", "search", "stops", "stop_set", "ideas", "spikes", "practise")  # these must answer at once
 SPOT_TRADE = ("spot_plan", "spot_buy", "buy_check")   # and these soon
 
 
@@ -582,6 +583,24 @@ def scorecard(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict
     return score.view(desk, s.clock, "bursts" if a.get("of") == "bursts" else "spikes")
 
 
+def urges(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    """The coins the owner was tempted to buy, and what that would have brought."""
+    return tempted.view(desk, s.clock)
+
+
+def urge(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    return tempted.add(desk, a.get("coin"), s.clock)
+
+
+def urge_feel(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    return tempted.feel(desk, a.get("id"), a.get("mood"))
+
+
+def urge_delete(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
+    desk.delete_urge(a["id"])
+    return {}
+
+
 def practise(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[str, Any]:
     """One practice alert, a minute from now, so that the owner can put the phone away first."""
     if not desk.settings(s.clock)["spikes"]:
@@ -675,7 +694,7 @@ def forget(s: Scene, desk: Desk, recording: Store, a: Dict[str, Any]) -> Dict[st
 
 VIEWS: Dict[str, Callable[[Scene, Desk, Store, Dict[str, Any]], Dict[str, Any]]] = {f.__name__: f for f in (
     today, board, signals, signal, market, coin, calculate, strategies, performance, journal, journal_add, journal_stop, journal_note, journal_close,
-    journal_delete, own_account, stops, stop_set, spot_market, search, ideas, spikes, bursts, scorecard, practise, spot_plan, spot_buy, buy_check,
+    journal_delete, own_account, stops, stop_set, spot_market, search, ideas, spikes, bursts, scorecard, urges, urge, urge_feel, urge_delete, practise, spot_plan, spot_buy, buy_check,
     reviewed, settings, change, backup, backup_file, restore, forget)}
 
 

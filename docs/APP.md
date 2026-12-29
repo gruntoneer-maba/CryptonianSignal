@@ -133,6 +133,18 @@ over the same minutes always stands beside it. The spike rule is not touched by 
 - **The record.** While live prices are on, for either kind of alert, each burst is kept, and the scorecard shows on its second
   tab what buying after it was worth, by the same rules as for spikes. Coins with a rising and with a falling price are counted apart.
 
+## Urges
+
+**A mirror for impulses, not a signal.** One tap on "I'm tempted to buy" on a coin's page keeps the coin and the time, nothing
+else, so it works offline and at once. `urges.py` later looks up the price in the first minute after the tap and after an hour,
+a day and a week, takes off the fees and the order book, and adds the results up as if 100 euros had gone into each. Gains and
+losses are shown alike, always with their number.
+
+- Tapping the same coin again within an hour counts once. A coin that the owner really bought within a day is left out.
+- The prices that the tests still need stay untouched, by the scorecard's rule: taps before 1 January 2027 are not counted, and
+  coins that also have a future are kept and scored once the futures' final check has been opened.
+- Urges are part of the backup. Delete my data removes them.
+
 ## Ideas
 
 **Opinions, not signals, and not tested.** The Ideas page says for each coin what it does, why it could succeed, the strongest
