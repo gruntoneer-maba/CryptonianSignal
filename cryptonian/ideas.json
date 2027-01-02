@@ -1,37 +1,37 @@
 {
  "format": 1,
- "updated": "2026-12-27",
+ "updated": "2027-01-02",
  "ideas": [
   {
    "coin": "STRK",
    "name": "Starknet",
    "group": "picks",
-   "written": "2026-12-27",
+   "written": "2027-01-02",
    "follow": "2026-12-27T09:40:00Z",
    "en": {
     "what": "A network on top of Ethereum. It bundles many transactions into one mathematical proof, which makes them cheaper.",
-    "why": "Its founder wants to give it a blockchain of its own that quantum computers can't break. In October, 93.5% of the votes cast backed research into it. The plan names a test network around 18 January and the real one in the first quarter of 2027. If others start to fear quantum computers, Starknet could be early.",
-    "against": "It is a plan, not a product. The votes bind nobody, and both dates still need approval. About 127 million new coins are due on 15 January, and such monthly releases go on until March 2027. The price had already doubled in the month before it was picked.",
-    "watch": "The vote that ends on 29 December, the test network in January, and the coins released on 15 January."
+    "why": "Its founder wants to give it a blockchain of its own that quantum computers can't break. In October, 93.5% of the votes cast backed research into it. On 29 December, 94% backed letting Bitcoin miners help to secure it, paid in STRK. A public test network is planned for the middle of January and the real one for the first quarter of 2027. If others start to fear quantum computers, Starknet could be early.",
+    "against": "It is a plan, not a product. The votes bind nobody, and leaving Ethereum needs another one. Only 150 votes were cast in December, and four addresses held 47% of the weight. No large group of Bitcoin miners was found that has promised to take part. About 127 million new coins are due on 15 January, and such monthly releases go on until March 2027. The price had already doubled in the month before it was picked.",
+    "watch": "Whether the test network really starts in January, the coins released on 15 January, and the plan for how miners are paid."
    },
    "ro": {
     "what": "O rețea construită peste Ethereum. Adună multe tranzacții într-o singură dovadă matematică, ceea ce le face mai ieftine.",
-    "why": "Fondatorul vrea să îi dea un blockchain propriu, pe care calculatoarele cuantice să nu îl poată sparge. În octombrie, 93,5% din voturile exprimate au susținut cercetarea. Planul prevede o rețea de test în jurul datei de 18 ianuarie și pe cea reală în primul trimestru din 2027. Dacă și alții încep să se teamă de calculatoarele cuantice, Starknet ar putea fi printre primele pregătite.",
-    "against": "Este un plan, nu un produs. Voturile nu obligă pe nimeni, iar ambele date mai au nevoie de aprobare. Circa 127 de milioane de monede noi sunt așteptate pe 15 ianuarie, iar astfel de eliberări lunare continuă până în martie 2027. Prețul se dublase deja în luna dinaintea alegerii.",
-    "watch": "Votul care se încheie pe 29 decembrie, rețeaua de test din ianuarie și monedele eliberate pe 15 ianuarie."
+    "why": "Fondatorul vrea să îi dea un blockchain propriu, pe care calculatoarele cuantice să nu îl poată sparge. În octombrie, 93,5% din voturile exprimate au susținut cercetarea. Pe 29 decembrie, 94% au susținut ca minerii de Bitcoin să ajute la securizarea lui, plătiți în STRK. O rețea publică de test este planificată pentru mijlocul lui ianuarie, iar cea reală pentru primul trimestru din 2027. Dacă și alții încep să se teamă de calculatoarele cuantice, Starknet ar putea fi printre primele pregătite.",
+    "against": "Este un plan, nu un produs. Voturile nu obligă pe nimeni, iar despărțirea de Ethereum cere încă un vot. În decembrie s-au exprimat doar 150 de voturi, iar patru adrese au avut 47% din pondere. Nu s-a găsit niciun grup mare de mineri de Bitcoin care să fi promis că participă. Circa 127 de milioane de monede noi sunt așteptate pe 15 ianuarie, iar astfel de eliberări lunare continuă până în martie 2027. Prețul se dublase deja în luna dinaintea alegerii.",
+    "watch": "Dacă rețeaua de test chiar pornește în ianuarie, monedele eliberate pe 15 ianuarie și planul de plată a minerilor."
    },
    "sources": [
     [
-     "BigGo Finance, 25 December",
-     "https://finance.biggo.com/news/034497f9-8593-404a-92f7-a5e015406527"
+     "Starknet's own vote, closed on 29 December",
+     "https://snapshot.box/#/s:starknet.eth/proposal/0xe894b5f35717a8486f0368d232af711b1dbe266de192e3b246794182217fd3e5"
     ],
     [
-     "The Block, 22 October",
-     "https://www.theblock.co/news/ecosystems/2026-10-22-starknet-community-backs-independent-post-quantum-layer-1-421885"
+     "BigGo Finance, 1 January",
+     "https://finance.biggo.com/news/bd8e8a21-d668-4cab-a60a-5d04f29b1bd6"
     ],
     [
-     "Tokenomist, release calendar",
-     "https://tokenomist.ai/starknet"
+     "CoinMarketCap, Starknet news and releases",
+     "https://coinmarketcap.com/cmc-ai/starknet-token/latest-updates/"
     ]
    ]
   },
@@ -39,24 +39,32 @@
    "coin": "ALGO",
    "name": "Algorand",
    "group": "picks",
-   "written": "2026-12-27",
+   "written": "2027-01-02",
    "follow": "2026-12-27T09:40:00Z",
    "en": {
     "what": "A blockchain for payments and tokens that settles within seconds.",
-    "why": "Its protection against quantum computers is partly in use, not only planned. Since August 2026 anyone can switch an account to a signature made to withstand them. The foundation has dropped its plan to lift the limit on the number of coins, and it pays staking rewards until January 2028.",
-    "against": "The protection is not complete: the way the network agrees on new blocks still uses the older methods, and existing accounts stay unprotected until their owners switch. Nothing yet shows that the theme brings users. The foundation has paused its grants, and nobody has said who pays the rewards after January 2028.",
-    "watch": "Whether more people use the network, and not only whether the price moves with quantum news."
+    "why": "Its protection against quantum computers is partly in use, not only planned. Since August 2026 anyone can switch an account to a signature made to withstand them, and the project counts more than six million transactions of this kind. More such signatures are planned for January. The foundation has dropped its plan to lift the limit on the number of coins, and it pays staking rewards until January 2028.",
+    "against": "The protection is not complete: the way the network agrees on new blocks still uses the older methods, with the end of 2027 as the goal, and existing accounts stay unprotected until their owners switch. Six million transactions say nothing about how many people made them. The foundation stopped its grants in December, and nobody has said who pays the rewards after January 2028.",
+    "watch": "Whether the January upgrade arrives, and whether more people use the network, not only whether the price moves with quantum news."
    },
    "ro": {
     "what": "Un blockchain pentru plăți și tokenuri, care finalizează tranzacțiile în câteva secunde.",
-    "why": "Protecția împotriva calculatoarelor cuantice este parțial în folosință, nu doar plănuită. Din august 2026 oricine își poate trece contul la o semnătură făcută să le reziste. Fundația a renunțat la planul de a ridica limita numărului de monede și plătește recompense de staking până în ianuarie 2028.",
-    "against": "Protecția nu este completă: modul în care rețeaua cade de acord asupra blocurilor noi folosește încă metodele vechi, iar conturile existente rămân neprotejate până când proprietarii le trec la semnătura nouă. Nimic nu arată încă că tema aduce utilizatori. Fundația și-a suspendat granturile și nimeni nu a spus cine plătește recompensele după ianuarie 2028.",
-    "watch": "Dacă rețeaua este folosită de mai mulți oameni, nu doar dacă prețul se mișcă odată cu știrile despre calculatoare cuantice."
+    "why": "Protecția împotriva calculatoarelor cuantice este parțial în folosință, nu doar plănuită. Din august 2026 oricine își poate trece contul la o semnătură făcută să le reziste, iar proiectul numără peste șase milioane de astfel de tranzacții. Alte semnături de acest fel sunt planificate pentru ianuarie. Fundația a renunțat la planul de a ridica limita numărului de monede și plătește recompense de staking până în ianuarie 2028.",
+    "against": "Protecția nu este completă: modul în care rețeaua cade de acord asupra blocurilor noi folosește încă metodele vechi, cu sfârșitul lui 2027 ca țintă, iar conturile existente rămân neprotejate până când proprietarii le trec la semnătura nouă. Șase milioane de tranzacții nu spun nimic despre câți oameni le-au făcut. Fundația și-a oprit granturile în decembrie și nimeni nu a spus cine plătește recompensele după ianuarie 2028.",
+    "watch": "Dacă actualizarea din ianuarie sosește și dacă rețeaua este folosită de mai mulți oameni, nu doar dacă prețul se mișcă odată cu știrile despre calculatoare cuantice."
    },
    "sources": [
     [
      "Algorand, questions and answers",
      "https://algorand.co/learn/post-quantum-security-frequently-asked-questions"
+    ],
+    [
+     "crypto.news, 24 December",
+     "https://crypto.news/algorand-fnet-post-quantum-signatures/"
+    ],
+    [
+     "CoinMarketCap, Algorand news",
+     "https://coinmarketcap.com/cmc-ai/algorand/latest-updates/"
     ],
     [
      "TokenPost, 8 November",
@@ -68,18 +76,18 @@
    "coin": "ENA",
    "name": "Ethena",
    "group": "picks",
-   "written": "2026-12-27",
+   "written": "2027-01-02",
    "follow": "2026-12-27T09:40:00Z",
    "en": {
     "what": "Ethena issues USDe, a digital dollar. It earns its income mostly from the funding that futures traders pay.",
-    "why": "USDe is growing again, to about 5 billion dollars. Once it stays above 7.5 billion, 95% of the net income is to buy ENA on the market. The foundation has also bought out most of the large early investors who could have sold.",
-    "against": "The purchases start only after about 50% more growth, and that may never come. Until then ENA earns nothing from the business. More ENA is released on 5 January. In October 2025 USDe stood near 15 billion and then lost two thirds, so the money can leave quickly. When funding falls, so does the income.",
+    "why": "USDe has grown again and stands at about 5.1 billion dollars. Once its 14-day average stays above 7.5 billion, 95% of the net income is to buy ENA on the market. The foundation has also bought out most of the large early investors who could have sold.",
+    "against": "The purchases start only after about 50% more growth, and that may never come. Until then ENA earns nothing from the business. More ENA is due on 5 January, and trackers disagree on how much: about 94 or 188 million. In October 2025 USDe stood near 15 billion and then lost two thirds, so the money can leave quickly. When funding falls, so does the income.",
     "watch": "The amount of USDe in circulation: closer to 7.5 billion helps the idea, a fall below 4.5 billion speaks against it."
    },
    "ro": {
     "what": "Ethena emite USDe, un dolar digital. Venitul vine mai ales din finanțarea (funding) pe care o plătesc traderii de futures.",
-    "why": "USDe crește din nou, până la circa 5 miliarde de dolari. Când rămâne peste 7,5 miliarde, 95% din venitul net ar urma să cumpere ENA din piață. Fundația a răscumpărat și monedele celor mai mulți dintre marii investitori timpurii, care ar fi putut vinde.",
-    "against": "Cumpărările încep abia după o creștere de încă aproximativ 50%, care s-ar putea să nu vină niciodată. Până atunci ENA nu câștigă nimic din afacere. Pe 5 ianuarie se eliberează alte monede ENA. În octombrie 2025 USDe era aproape de 15 miliarde, apoi a pierdut două treimi, deci banii pot pleca repede. Când scade finanțarea, scade și venitul.",
+    "why": "USDe a crescut din nou și este la circa 5,1 miliarde de dolari. Când media pe 14 zile rămâne peste 7,5 miliarde, 95% din venitul net ar urma să cumpere ENA din piață. Fundația a răscumpărat și monedele celor mai mulți dintre marii investitori timpurii, care ar fi putut vinde.",
+    "against": "Cumpărările încep abia după o creștere de încă aproximativ 50%, care s-ar putea să nu vină niciodată. Până atunci ENA nu câștigă nimic din afacere. Alte monede ENA sunt așteptate pe 5 ianuarie, iar sursele nu sunt de acord câte: circa 94 sau 188 de milioane. În octombrie 2025 USDe era aproape de 15 miliarde, apoi a pierdut două treimi, deci banii pot pleca repede. Când scade finanțarea, scade și venitul.",
     "watch": "Cantitatea de USDe în circulație: apropierea de 7,5 miliarde ajută ideea, o scădere sub 4,5 miliarde o contrazice."
    },
    "sources": [
@@ -88,12 +96,16 @@
      "https://defillama.com/stablecoin/ethena-usde"
     ],
     [
-     "Crypto Briefing, August",
-     "https://cryptobriefing.com/ethena-ena-buyback-usde-supply-growth/"
+     "CoinMarketCap, Ethena news",
+     "https://coinmarketcap.com/cmc-ai/ethena/latest-updates/"
     ],
     [
-     "ETHNews, December",
+     "ETHNews, 23 December",
      "https://ethnews.com/ethena-jumps-20-as-usde-reclaims-5b-ahead-of-jan-5-unlock/"
+    ],
+    [
+     "Crypto Briefing, August",
+     "https://cryptobriefing.com/ethena-ena-buyback-usde-supply-growth/"
     ]
    ]
   },
@@ -101,24 +113,32 @@
    "coin": "VVV",
    "name": "Venice",
    "group": "picks",
-   "written": "2026-12-27",
+   "written": "2027-01-02",
    "follow": "2026-12-27T09:40:00Z",
    "en": {
     "what": "Venice is an AI service that promises to keep your questions private. VVV is its coin.",
-    "why": "Fewer new coins: Venice is cutting them from 2 million to 1 million a year, in steps on 5 January, 5 February and 5 March. It has kept every such promise since May. It also uses part of its income to buy VVV and destroy it.",
-    "against": "Even after the cut, about 83,000 new coins a month would outnumber the roughly 55,000 destroyed in November. In late November researchers said that Venice passed some requests to other companies. The founder rejected that, but admitted that the documentation needed correcting. The price has risen many times over this year and stands close to its peak, so a disappointment would hurt.",
+    "why": "Fewer new coins: Venice plans to cut them from 2 million to 1 million a year, in steps on 5 January, 5 February and 5 March. It has kept every such promise since May. It also uses part of its income to buy VVV and destroy it: about 1.7 million dollars in December, the most in any month so far.",
+    "against": "Even after the cuts, about 83,000 new coins a month would outnumber the roughly 55,000 destroyed in November. The company can change the number of new coins without asking the holders. In late November researchers said that Venice passed some requests to other companies. The founder rejected that, but admitted that the documentation needed correcting. The price rose many times over in 2026, so a disappointment would hurt.",
     "watch": "Whether each cut happens on its date, and whether more coins are destroyed than issued."
    },
    "ro": {
     "what": "Venice este un serviciu de inteligență artificială care promite să îți păstreze întrebările private. VVV este moneda lui.",
-    "why": "Mai puține monede noi: Venice le reduce de la 2 milioane la 1 milion pe an, în pași pe 5 ianuarie, 5 februarie și 5 martie. Din mai încoace a respectat fiecare astfel de promisiune. De asemenea, folosește o parte din venit ca să cumpere VVV și să le distrugă.",
-    "against": "Chiar și după reducere, cele circa 83.000 de monede noi pe lună ar fi mai multe decât cele aproximativ 55.000 distruse în noiembrie. La sfârșitul lui noiembrie, niște cercetători au spus că Venice trimite unele cereri către alte companii. Fondatorul a respins acuzația, dar a admis că documentația trebuia corectată. Prețul a crescut de multe ori în acest an și este aproape de maxim, așa că o dezamăgire ar costa mult.",
+    "why": "Mai puține monede noi: Venice vrea să le reducă de la 2 milioane la 1 milion pe an, în pași pe 5 ianuarie, 5 februarie și 5 martie. Din mai încoace a respectat fiecare astfel de promisiune. De asemenea, folosește o parte din venit ca să cumpere VVV și să le distrugă: circa 1,7 milioane de dolari în decembrie, cel mai mult într-o lună de până acum.",
+    "against": "Chiar și după reduceri, cele circa 83.000 de monede noi pe lună ar fi mai multe decât cele aproximativ 55.000 distruse în noiembrie. Compania poate schimba numărul de monede noi fără să îi întrebe pe deținători. La sfârșitul lui noiembrie, niște cercetători au spus că Venice trimite unele cereri către alte companii. Fondatorul a respins acuzația, dar a admis că documentația trebuia corectată. Prețul a crescut de multe ori în 2026, așa că o dezamăgire ar costa mult.",
     "watch": "Dacă fiecare reducere are loc la data anunțată și dacă se distrug mai multe monede decât se emit."
    },
    "sources": [
     [
      "Yahoo Finance, 9 December",
      "https://finance.yahoo.com/markets/crypto/articles/venice-halve-vvv-emissions-1m-185214101.html"
+    ],
+    [
+     "Token Buybacks, VVV by month",
+     "https://www.tokenbuybacks.app/token/vvv/"
+    ],
+    [
+     "8blocks, 4 December",
+     "https://8blocks.io/blog/venice-vvv-burns-more-supply-still-grows"
     ],
     [
      "Cryptonews, the founder's answer",
@@ -130,32 +150,36 @@
    "coin": "HYPE",
    "name": "Hyperliquid",
    "group": "picks",
-   "written": "2026-12-27",
+   "written": "2027-01-02",
    "follow": "2026-12-27T09:40:00Z",
    "en": {
     "what": "An exchange for futures that runs on its own blockchain, without a company holding your money.",
-    "why": "It earns real fees: a record 32.8 million dollars in the week to 6 December. Nearly all of them buy HYPE on the market, 650,540 coins in that week alone. Few crypto projects can show an income like this.",
-    "against": "The income depends on people trading a lot. When the market goes quiet, both the fees and the purchases shrink. All its coins in circulation are already worth more than 14 billion dollars. Regulators are looking at such exchanges, and licensed ones now compete with it. The team receives new coins each month, and the amount is known only shortly before.",
-    "watch": "The weekly fees, and how many coins the team receives on the 6th of each month."
+    "why": "It earns real fees: about 14.7 million dollars in the week to 27 December, after a record of 32.8 million in the week to 6 December. Nearly all of them buy HYPE on the market. Few crypto projects can show an income like this.",
+    "against": "The income depends on people trading a lot: within three weeks of the record it had more than halved, and the purchases shrink with it. All its coins in circulation are already worth more than 14 billion dollars. At the end of December a US court blocked the approval of futures on single shares. Hyperliquid's own market stays open, but its way into the US became harder. The team receives new coins each month, and the amount is known only shortly before.",
+    "watch": "The weekly fees, and the coins the team receives on the 6th of each month: 226,000 are announced for January."
    },
    "ro": {
     "what": "O bursă de futures care funcționează pe propriul blockchain, fără o companie care să îți țină banii.",
-    "why": "Câștigă comisioane reale: un record de 32,8 milioane de dolari în săptămâna încheiată pe 6 decembrie. Aproape toate cumpără HYPE din piață, 650.540 de monede numai în acea săptămână. Puține proiecte crypto pot arăta un asemenea venit.",
-    "against": "Venitul depinde de cât de mult tranzacționează oamenii. Când piața se liniștește, scad și comisioanele, și cumpărările. Toate monedele aflate în circulație valorează deja peste 14 miliarde de dolari. Autoritățile se uită la astfel de burse, iar cele cu licență îi fac acum concurență. Echipa primește monede noi în fiecare lună, iar cantitatea se află doar cu puțin timp înainte.",
-    "watch": "Comisioanele săptămânale și câte monede primește echipa pe data de 6 a fiecărei luni."
+    "why": "Câștigă comisioane reale: circa 14,7 milioane de dolari în săptămâna încheiată pe 27 decembrie, după un record de 32,8 milioane în săptămâna încheiată pe 6 decembrie. Aproape toate cumpără HYPE din piață. Puține proiecte crypto pot arăta un asemenea venit.",
+    "against": "Venitul depinde de cât de mult tranzacționează oamenii: la trei săptămâni după record scăzuse la mai puțin de jumătate, iar cumpărările scad odată cu el. Toate monedele aflate în circulație valorează deja peste 14 miliarde de dolari. La sfârșitul lui decembrie, o instanță din SUA a blocat aprobarea contractelor futures pe acțiuni individuale. Piața proprie a Hyperliquid rămâne deschisă, dar drumul spre SUA a devenit mai greu. Echipa primește monede noi în fiecare lună, iar cantitatea se află doar cu puțin timp înainte.",
+    "watch": "Comisioanele săptămânale și monedele pe care le primește echipa pe data de 6 a fiecărei luni: pentru ianuarie sunt anunțate 226.000."
    },
    "sources": [
     [
-     "Startup Fortune, 8 December",
-     "https://startupfortune.com/hyperliquid-booked-a-record-328-million-revenue-week-as-hype-kept-falling/"
+     "DefiLlama, Hyperliquid",
+     "https://defillama.com/protocol/hyperliquid"
+    ],
+    [
+     "PrimeXBT, 31 December, on the court ruling",
+     "https://primexbt.com/news/hype-price-rebounds-7-as-court-ruling-clouds-hyperliquids-us-plans"
+    ],
+    [
+     "PANews, 24 December, team coins in January",
+     "https://panews.io/articles/01a2a724-279f-75b8-ad31-0e0954e0914d"
     ],
     [
      "CF Benchmarks, June",
      "https://www.cfbenchmarks.com/blog/pricing-the-perp-dex-leader-a-valuation-framework-for-hyperliquid"
-    ],
-    [
-     "PANews, team coins in January",
-     "https://panews.io/articles/01a2a724-279f-75b8-ad31-0e0954e0914d"
     ]
    ]
   },
@@ -163,21 +187,33 @@
    "coin": "GEOD",
    "name": "GEODNET",
    "group": "new",
-   "written": "2026-12-27",
+   "written": "2027-01-02",
    "follow": "2026-12-27T12:00:00Z",
    "en": {
     "what": "More than 22,000 small stations in 174 countries correct satellite positions to within centimetres, for drones, farm machines and robots. People who run a station earn GEOD.",
     "why": "It sells something that companies already need. It reports 2.8 million dollars of income for the third quarter of 2026, about twice as much as a year earlier, and says that about 80% of it goes into buying GEOD and destroying it.",
-    "against": "The figures come from the project itself. Station owners keep receiving new coins: the number in circulation more than doubled between January 2025 and September 2026. Very little GEOD is traded at Coinbase, so selling can cost a lot.",
-    "watch": "The income for the fourth quarter, and whether more coins are destroyed than issued."
+    "against": "In December Taiwan removed all 47 of its stations, because officials fear that they could help China's satellite navigation, and it is looking into where the money came from. Nothing has been proven, and the company denies any link to an army, but other countries could follow. The income figures come from the project itself. Station owners keep receiving new coins: the number in circulation more than doubled between January 2025 and September 2026. Very little GEOD is traded at Coinbase, so selling can cost a lot.",
+    "watch": "Whether other countries act against the stations, and the income for the fourth quarter. GEOD kept in an own wallet on Polygon must be moved to Solana by 28 February 2027. Coinbase already uses Solana."
    },
    "ro": {
     "what": "Peste 22.000 de stații mici din 174 de țări corectează pozițiile date de sateliți până la nivel de centimetri, pentru drone, utilaje agricole și roboți. Cine ține o stație primește GEOD.",
     "why": "Vinde ceva de care companiile au deja nevoie. Raportează un venit de 2,8 milioane de dolari pentru al treilea trimestru din 2026, cam dublu față de anul anterior, și spune că aproximativ 80% din el cumpără GEOD, care apoi este distrus.",
-    "against": "Cifrele vin de la proiectul însuși. Proprietarii de stații primesc în continuare monede noi: numărul celor aflate în circulație s-a mai mult decât dublat între ianuarie 2025 și septembrie 2026. Pe Coinbase se tranzacționează foarte puțin GEOD, așa că vânzarea poate costa mult.",
-    "watch": "Venitul din al patrulea trimestru și dacă se distrug mai multe monede decât se emit."
+    "against": "În decembrie, Taiwanul a îndepărtat toate cele 47 de stații de pe teritoriul său, pentru că autoritățile se tem că ar putea ajuta navigația prin satelit a Chinei, și cercetează de unde au venit banii. Nimic nu a fost dovedit, iar compania neagă orice legătură cu vreo armată, dar și alte țări ar putea proceda la fel. Cifrele despre venit vin de la proiectul însuși. Proprietarii de stații primesc în continuare monede noi: numărul celor aflate în circulație s-a mai mult decât dublat între ianuarie 2025 și septembrie 2026. Pe Coinbase se tranzacționează foarte puțin GEOD, așa că vânzarea poate costa mult.",
+    "watch": "Dacă și alte țări iau măsuri împotriva stațiilor și venitul din al patrulea trimestru. Monedele GEOD ținute într-un portofel propriu pe Polygon trebuie mutate pe Solana până pe 28 februarie 2027. Coinbase folosește deja Solana."
    },
    "sources": [
+    [
+     "Focus Taiwan, 27 December",
+     "https://focustaiwan.tw/sci-tech/202612270006"
+    ],
+    [
+     "Yahoo News, with the company's answer",
+     "https://www.yahoo.com/news/us/articles/taiwan-pulls-47-rooftop-satellite-123242921.html"
+    ],
+    [
+     "GEODNET, move to Solana, 22 December",
+     "https://geodnet.com/news/action-required-polygon-to-solana-migration-deadlines"
+    ],
     [
      "Crypto Briefing, 2 October",
      "https://cryptobriefing.com/geodnet-positioning-layer-physical-ai-base-stations/"
@@ -192,24 +228,28 @@
    "coin": "PEARL",
    "name": "Pearl",
    "group": "new",
-   "written": "2026-12-27",
+   "written": "2027-01-02",
    "follow": "2026-12-27T12:00:00Z",
    "en": {
     "what": "A blockchain started in April 2026. Its miners do the kind of calculation that AI needs, in place of Bitcoin's guessing game.",
-    "why": "If the calculations become useful, mining would produce something people pay for. One AI company, Together AI, already offers a model at a discount through it. The project says that founders and investors were given no coins in advance.",
-    "against": "The useful part is not proven. A research paper in June estimated that no useful AI work was being done, and calculations on random numbers earn the same reward. 18 addresses held 59% of all coins in December. More than 80% of the coins are still to be issued.",
-    "watch": "Proof from outside the project that customers pay for the calculations."
+    "why": "If the calculations become useful, mining would produce something people pay for. In May one AI company, Together AI, started to offer a model at a discount through it. A change that should bring mining and real AI work closer together is running on the test networks. The project says that founders and investors were given no coins in advance.",
+    "against": "The useful part is not proven. A research paper in June estimated that no useful AI work was being done, and calculations on random numbers earn the same reward. There are no public figures on how much the offer by Together AI is used. 18 addresses held 59% of all coins in December, and one mining pool found about 70% of the blocks mined by pools on one day. About 80% of the coins are still to be issued.",
+    "watch": "Proof from outside the project that customers pay for the calculations, and a date for the change on the real network. None was set when this was written."
    },
    "ro": {
     "what": "Un blockchain pornit în aprilie 2026. Minerii lui fac tipul de calcule de care are nevoie inteligența artificială, în locul jocului de ghicit al Bitcoinului.",
-    "why": "Dacă aceste calcule devin utile, mineritul ar produce ceva pentru care oamenii plătesc. O companie de inteligență artificială, Together AI, oferă deja prin el un model la preț redus. Proiectul spune că fondatorii și investitorii nu au primit monede dinainte.",
-    "against": "Partea utilă nu este dovedită. O lucrare de cercetare din iunie a estimat că nu se făcea nicio muncă utilă pentru inteligența artificială, iar calculele pe numere aleatorii primesc aceeași recompensă. În decembrie, 18 adrese dețineau 59% din toate monedele. Peste 80% din monede urmează încă să fie emise.",
-    "watch": "O dovadă din afara proiectului că există clienți care plătesc pentru calcule."
+    "why": "Dacă aceste calcule devin utile, mineritul ar produce ceva pentru care oamenii plătesc. În mai, o companie de inteligență artificială, Together AI, a început să ofere prin el un model la preț redus. O schimbare care ar trebui să apropie mineritul de munca reală pentru inteligența artificială rulează pe rețelele de test. Proiectul spune că fondatorii și investitorii nu au primit monede dinainte.",
+    "against": "Partea utilă nu este dovedită. O lucrare de cercetare din iunie a estimat că nu se făcea nicio muncă utilă pentru inteligența artificială, iar calculele pe numere aleatorii primesc aceeași recompensă. Nu există cifre publice despre cât de folosită este oferta Together AI. În decembrie, 18 adrese dețineau 59% din toate monedele, iar un singur grup de mineri a găsit într-o zi circa 70% din blocurile minate de grupuri. Aproximativ 80% din monede urmează încă să fie emise.",
+    "watch": "O dovadă din afara proiectului că există clienți care plătesc pentru calcule și o dată pentru schimbarea din rețeaua reală. La data scrierii nu era stabilită niciuna."
    },
    "sources": [
     [
-     "Bron, 16 December",
+     "Bron, updated on 30 December",
      "https://bron.org/insights/what-is-pearl-prl"
+    ],
+    [
+     "Pearlified, state of the plans",
+     "https://pearlified.com/status"
     ]
    ]
   },
@@ -217,24 +257,32 @@
    "coin": "CT",
    "name": "Concrete",
    "group": "new",
-   "written": "2026-12-27",
+   "written": "2027-01-02",
    "follow": "2026-12-27T12:00:00Z",
    "en": {
     "what": "Automated vaults: people deposit coins, and the vault puts them to work in other crypto services. The coin started on 30 September 2026.",
-    "why": "For a new project it looks after a lot of money, about 0.9 billion dollars today. Holders of CT vote on strategies and fees. If they ever decide to share the income, the coin would have a claim on something real.",
-    "against": "Today it has none: the terms say that holders of CT get no share of fees or income, and DefiLlama counts only about 31,000 dollars of income in 30 days. Deposits have fallen from about 1.27 billion in early October. Half of all coins belong to the team and investors, without a public calendar for their release.",
-    "watch": "Whether deposits stop falling, and any vote on sharing the income."
+    "why": "For a new project it looks after a lot of money, about 0.9 billion dollars. Holders of CT vote on strategies and fees. If they ever decide to share the income, the coin would have a claim on something real.",
+    "against": "Money borrowed from the lending service Dolomite went into Concrete's vaults, and from there partly into private loans that can't be called back quickly. On 10 December lenders at Dolomite still could not withdraw about 75 million dollars. Dolomite said that no debt had gone bad. Nothing newer was found. Holders of CT get no share of fees or income today, and DefiLlama counts only about 16,000 dollars of income in 30 days. Deposits have fallen by about a third since 22 October, from 1.32 billion. Half of all coins belong to the team and investors, without a public calendar for their release.",
+    "watch": "Whether the lenders at Dolomite get their money back, whether deposits stop falling, and any vote on sharing the income."
    },
    "ro": {
     "what": "Seifuri automate: oamenii depun monede, iar seiful le pune la lucru în alte servicii crypto. Moneda a pornit pe 30 septembrie 2026.",
-    "why": "Pentru un proiect nou, administrează mulți bani, circa 0,9 miliarde de dolari astăzi. Deținătorii de CT votează strategiile și comisioanele. Dacă vor decide vreodată să împartă venitul, moneda ar avea dreptul la ceva real.",
-    "against": "Astăzi nu are niciun drept: termenii spun că deținătorii de CT nu primesc nicio parte din comisioane sau venit, iar DefiLlama numără doar circa 31.000 de dolari venit în 30 de zile. Depunerile au scăzut de la circa 1,27 miliarde la începutul lui octombrie. Jumătate din toate monedele aparțin echipei și investitorilor, fără un calendar public al eliberării.",
-    "watch": "Dacă depunerile nu mai scad și orice vot despre împărțirea venitului."
+    "why": "Pentru un proiect nou, administrează mulți bani, circa 0,9 miliarde de dolari. Deținătorii de CT votează strategiile și comisioanele. Dacă vor decide vreodată să împartă venitul, moneda ar avea dreptul la ceva real.",
+    "against": "Bani împrumutați de la serviciul de creditare Dolomite au ajuns în seifurile Concrete, iar de acolo, în parte, în împrumuturi private care nu pot fi recuperate repede. Pe 10 decembrie, cei care au dat bani cu împrumut prin Dolomite încă nu puteau retrage circa 75 de milioane de dolari. Dolomite a spus că nu există datorii pierdute. Nu s-a găsit nimic mai nou. Deținătorii de CT nu primesc astăzi nicio parte din comisioane sau venit, iar DefiLlama numără doar circa 16.000 de dolari venit în 30 de zile. Depunerile au scăzut cu aproximativ o treime din 22 octombrie, de la 1,32 miliarde. Jumătate din toate monedele aparțin echipei și investitorilor, fără un calendar public al eliberării.",
+    "watch": "Dacă cei care au dat bani cu împrumut prin Dolomite îi primesc înapoi, dacă depunerile nu mai scad și orice vot despre împărțirea venitului."
    },
    "sources": [
     [
      "DefiLlama, Concrete",
      "https://defillama.com/protocol/concrete"
+    ],
+    [
+     "Bitquery, figures of 10 December",
+     "https://bitquery.io/investigations/usd1-dolomite-pool-stuck-lenders"
+    ],
+    [
+     "TokenPost, on Dolomite, December",
+     "https://www.tokenpost.com/news/investing/72534"
     ],
     [
      "Phemex Academy, 3 October",
@@ -246,19 +294,19 @@
    "coin": "ARX",
    "name": "Arcium",
    "group": "new",
-   "written": "2026-12-27",
+   "written": "2027-01-02",
    "follow": "2026-12-27T12:00:00Z",
    "en": {
     "what": "It lets apps calculate with encrypted data without anyone seeing the data. It works with Solana and has run since February 2026.",
-    "why": "Private payments, private trading and AI on sensitive data all need something like this. By June it had done more than a million such calculations, by its own count, and more than ten apps were being built on it.",
-    "against": "Customers pay the fees in SOL, not in ARX, so success of the network does not have to reach the coin. About 79% of all coins were locked at the start, and most of them start to be released from June 2027. No newer figures on its use were found. Very little ARX is traded at Coinbase.",
-    "watch": "Fresh figures on use, and any change that ties the coin to the fees."
+    "why": "Private payments, private trading and AI on sensitive data all need something like this. By June it had done more than a million such calculations, by its own count, and more than ten apps were being built on it. On 11 January it plans to switch to encryption made to withstand quantum computers.",
+    "against": "Customers pay the fees in SOL, not in ARX, so success of the network does not have to reach the coin. About four fifths of the calculations up to June came from a single app. About 79% of all coins were locked at the start, and most of them start to be released from June 2027. No newer figures on its use were found. Very little ARX is traded at Coinbase.",
+    "watch": "Whether the change on 11 January goes smoothly, fresh figures on use, and any change that ties the coin to the fees."
    },
    "ro": {
     "what": "Permite aplicațiilor să calculeze cu date criptate fără ca cineva să vadă datele. Funcționează cu Solana și rulează din februarie 2026.",
-    "why": "Plățile private, tranzacțiile private și inteligența artificială pe date sensibile au toate nevoie de așa ceva. Până în iunie făcuse peste un milion de astfel de calcule, după propria numărătoare, iar pe el se construiau peste zece aplicații.",
-    "against": "Clienții plătesc comisioanele în SOL, nu în ARX, deci succesul rețelei nu ajunge neapărat la monedă. Circa 79% din toate monedele erau blocate la început, iar cele mai multe încep să fie eliberate din iunie 2027. Nu s-au găsit cifre mai noi despre utilizare. Pe Coinbase se tranzacționează foarte puțin ARX.",
-    "watch": "Cifre noi despre utilizare și orice schimbare care leagă moneda de comisioane."
+    "why": "Plățile private, tranzacțiile private și inteligența artificială pe date sensibile au toate nevoie de așa ceva. Până în iunie făcuse peste un milion de astfel de calcule, după propria numărătoare, iar pe el se construiau peste zece aplicații. Pe 11 ianuarie vrea să treacă la o criptare făcută să reziste calculatoarelor cuantice.",
+    "against": "Clienții plătesc comisioanele în SOL, nu în ARX, deci succesul rețelei nu ajunge neapărat la monedă. Circa patru cincimi din calculele făcute până în iunie au venit de la o singură aplicație. Circa 79% din toate monedele erau blocate la început, iar cele mai multe încep să fie eliberate din iunie 2027. Nu s-au găsit cifre mai noi despre utilizare. Pe Coinbase se tranzacționează foarte puțin ARX.",
+    "watch": "Dacă schimbarea din 11 ianuarie decurge bine, cifre noi despre utilizare și orice schimbare care leagă moneda de comisioane."
    },
    "sources": [
     [
@@ -266,8 +314,12 @@
      "https://www.arcium.com/tokenomics"
     ],
     [
-     "Arcium, press release of 9 June",
-     "https://www.globenewswire.com/news-release/2026/06/09/3308811/0/en/arcium-hits-1-million-computations-as-zinc-powered-by-arcium-breaks-solana-s-top-3-by-revenue.html"
+     "Arcium, 22 December, change planned for 11 January",
+     "https://www.arcium.com/blog/arcium-devnet-post-quantum"
+    ],
+    [
+     "Solana Compass, June, calculations by app",
+     "https://solanacompass.com/news/arcium-hits-1-million-confidential-computations-as-zinc-breaks-into-solanas-top-3-by-fee-revenue"
     ]
    ]
   }
